@@ -79,8 +79,27 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/spectro.jks"
             echo "KEYSTORE_PATH=$RUNNER_TEMP/spectro.jks" >> "$GITHUB_ENV"
+          elif [ -f "spectro-android/spectro.keystore" ]; then
+            echo "KEYSTORE_PATH=$(pwd)/spectro-android/spectro.keystore" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=spectromusic" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=spectro" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=spectromusic" >> "$GITHUB_ENV"
           else
-            echo "KEYSTORE_BASE64 secret not configured; assembleRelease will sign with debug key fallback."
+            echo "Generating persistent release keystore..."
+            keytool -genkeypair -v -keystore "spectro-android/spectro.keystore" \
+              -alias spectro -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass spectromusic -keypass spectromusic \
+              -dname "CN=Spectro Music, OU=Spectro, O=Spectro, L=Jakarta, ST=Jakarta, C=ID"
+            echo "KEYSTORE_PATH=$(pwd)/spectro-android/spectro.keystore" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=spectromusic" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=spectro" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=spectromusic" >> "$GITHUB_ENV"
+
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add spectro-android/spectro.keystore
+            git commit -m "chore(android): persist release keystore for zero-conflict updates"
+            git push origin main || true
           fi
 
       - name: Build release APKs

@@ -80,9 +80,10 @@ Every playback session across Android and Windows must adhere strictly to the fo
 3. **Decoupled Session Lifecycle & Independent Logout**:
    - **Independent Device Lifecycles**: Logging out on Android does **NOT** log out Windows, and logging out on Windows does **NOT** log out Android. Each device manages its account session independently.
    - **Clean Windows Guest Mode Reversion**: When Spectro Windows logs out, all account data, imported playlists (`state.userPlaylists`), liked tracks (`state.likedTracks`), and session tokens **MUST BE COMPLETELY PURGED**, returning the desktop application cleanly to Guest mode.
-4. **Anti-Re-Pairing Guard (Single Active Account Constraint)**:
+4. **Anti-Re-Pairing Guard & Synchronized Status UI**:
    - Once Spectro Windows has paired an account (`is_logged_in: true`), it **CANNOT** accept incoming pairing sync packets or generate new pairing codes until the user explicitly logs out first.
    - The pairing modal and settings interface must display "Akun Sudah Terhubung" and prompt the user to log out first before attempting to pair a different device or account.
+   - **Status Card Invariance**: The Device Pairing card in Settings must evaluate `currentSession.is_logged_in`. When logged in, it **MUST ALWAYS** display the synchronized account name and green Online badge with a "Logout" action, rather than showing "No smartphone paired yet" or "Pair Phone".
 
 ---
 
@@ -221,7 +222,28 @@ All compiled binaries published to GitHub Releases or distributed to end users *
 
 ---
 
-## 11. Project Structure
+## 11. In-App Update Engine & Zero-Conflict Signing Specification
+
+To ensure updates can be installed seamlessly without uninstalling the application or encountering Android package conflict errors (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`):
+
+1. **Persistent Release Keystore Invariance (Zero-Conflict Guarantee)**:
+   - Android requires the exact same digital certificate fingerprint across all APK releases to allow in-place updates.
+   - All builds (local and GitHub Actions CI) **MUST** use the persistent release keystore `spectro.keystore` located in `spectro-android/`.
+   - Ephemeral random debug keys on CI runners are strictly forbidden for release artifacts.
+2. **In-App Auto-Update Detector**:
+   - Both Android and Windows query GitHub Releases API (`repos/NazarYosa/Spectro/releases/latest`) on startup and on manual user request.
+   - When a newer version is detected:
+     - Prompts user with Release Notes, Version, and one-tap download.
+     - **Android**: Automatically downloads matching APK architecture (`arm64-v8a` or `universal`) to app cache and triggers the system package installer via `FileProvider`.
+     - **Windows**: Automatically downloads setup executable to temp directory, spawns installer, and quits cleanly to apply update in-place.
+3. **Local File / Offline Update Fallback**:
+   - Both Android and Windows provide a "Pasang dari Berkas Lokal" (Install from Local File) option in Settings:
+     - Android: Lets the user pick any downloaded `.apk` file from storage and prompts the system installer via `FileProvider`.
+     - Windows: Lets the user select an existing `.exe` installer and runs it.
+
+---
+
+## 12. Project Structure
 
 ```
 Spectro/

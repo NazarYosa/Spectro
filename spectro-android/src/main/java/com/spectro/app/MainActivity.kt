@@ -1,4 +1,4 @@
-﻿package com.spectro.app
+package com.spectro.app
 
 // Android activity components
 import android.content.Context
@@ -36,7 +36,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import com.spectro.app.core.updater.AppUpdateManager
+import android.widget.Toast
+import kotlinx.coroutines.withContext
 
 // Wait after the start before the playback engine warms up, so the Home loads first
 private const val PrewarmDelayMs = 2500L
@@ -67,6 +69,17 @@ class MainActivity : ComponentActivity() {
             store.privacy.map { it.blockScreenshots }.distinctUntilChanged().collect { isBlocked ->
                 if (isBlocked) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            delay(3500)
+            AppUpdateManager.checkLatestUpdate().onSuccess { update ->
+                if (update != null) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(applicationContext, "Pembaruan Spectro ${update.tagName} tersedia di Pengaturan", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }
 

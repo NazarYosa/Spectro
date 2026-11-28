@@ -3724,6 +3724,7 @@
     });
 
     const connectedDevice = localStorage.getItem("spectro_connected_device") || null;
+    const isAccountConnected = !!(currentSession && currentSession.is_logged_in);
     const lyricsSettings = getLyricsSettings();
     const currentAudioQuality = localStorage.getItem("spectro_audio_quality") || "high";
     const currentAudioNormalize = localStorage.getItem("spectro_audio_normalize") !== "false";
@@ -3745,12 +3746,21 @@
           <div class="settings-item">
             <div class="settings-item-info">
               <span class="settings-item-label">${t("settings_sync_desc")}</span>
-              <span class="settings-item-desc">${connectedDevice ? `${t("settings_sync_paired")} <b>${escapeHtml(connectedDevice)}</b>` : t("settings_sync_none")}</span>
+              <span class="settings-item-desc">${
+                isAccountConnected
+                  ? `${currentLang === "en" ? "Synchronized with" : "Tersinkronkan dengan"} <b>${escapeHtml(currentSession.name || "Akun Google")}</b>${connectedDevice ? ` <span style="color:var(--text-muted);">(${escapeHtml(connectedDevice)})</span>` : ""}`
+                  : t("settings_sync_none")
+              }</span>
             </div>
             <div style="display: flex; align-items: center; gap: 10px;">
-              <span class="badge-status-online">${connectedDevice ? t("status_online") : t("status_ready")}</span>
-              <button id="btn-settings-pair-device" class="btn-secondary-action">${connectedDevice ? t("settings_btn_reconnect") : t("settings_btn_pair")}</button>
-              ${connectedDevice ? `<button id="btn-settings-disconnect-device" class="btn-secondary-action" style="color: #ff4757; border-color: rgba(255, 71, 87, 0.4);">${t("settings_btn_disconnect")}</button>` : ""}
+              <span class="badge-status-online" style="${isAccountConnected ? 'background: rgba(46, 213, 115, 0.15); color: #2ed573; border-color: rgba(46, 213, 115, 0.3);' : ''}">
+                ${isAccountConnected ? `&#10003; ${t("status_online")}` : t("status_ready")}
+              </span>
+              ${
+                isAccountConnected
+                  ? `<button id="btn-settings-disconnect-device" class="btn-secondary-action" style="color: #ff4757; border-color: rgba(255, 71, 87, 0.4);">${currentLang === "en" ? "Logout / Disconnect" : "Keluar Akun"}</button>`
+                  : `<button id="btn-settings-pair-device" class="btn-secondary-action">${t("settings_btn_pair")}</button>`
+              }
             </div>
           </div>
         </div>
@@ -3852,13 +3862,28 @@
           </div>
         </div>
 
-        <!-- Section 6: Tentang Aplikasi -->
+        <!-- Section 6: Pembaruan & Tentang Aplikasi -->
         <div class="settings-group">
-          <div class="settings-group-title">${t("settings_group_about")}</div>
-          <div class="settings-about-row">
+          <div class="settings-group-title">${currentLang === "en" ? "Software Update & About" : "Pembaruan & Tentang Aplikasi"}</div>
+          <div class="settings-item">
+            <div class="settings-item-info">
+              <span class="settings-item-label">${currentLang === "en" ? "Check for Updates" : "Periksa Pembaruan"}</span>
+              <span class="settings-item-desc" id="settings-update-desc">${currentLang === "en" ? `Current version: v${APP_VERSION} (Official Release)` : `Versi saat ini: v${APP_VERSION} (Official Release)`}</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button id="btn-check-updates" class="btn-secondary-action">
+                <svg viewBox="0 0 24 24" width="14" height="14" style="margin-right: 4px; vertical-align: middle;"><path fill="currentColor" d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+                ${currentLang === "en" ? "Check Update" : "Cek Pembaruan"}
+              </button>
+              <button id="btn-install-local-exe" class="btn-secondary-action" title="${currentLang === "en" ? "Install from local .exe file" : "Pasang dari berkas .exe lokal"}">
+                ${currentLang === "en" ? "Local File..." : "Berkas Lokal..."}
+              </button>
+            </div>
+          </div>
+          <div class="settings-about-row" style="margin-top: 12px;">
             <div>
               <div class="settings-about-app">${t("settings_about_app")}</div>
-              <div class="settings-about-version">${t("settings_about_version")}</div>
+              <div class="settings-about-version">v${APP_VERSION} • GitHub Official</div>
             </div>
             <div class="settings-about-license">${t("settings_about_license")}</div>
           </div>
@@ -4003,6 +4028,134 @@
           btnClearCache.style.color = "#ffffff";
         }, 2000);
       });
+    }
+
+    const btnCheckUpdate = document.getElementById("btn-check-updates");
+    if (btnCheckUpdate) {
+      btnCheckUpdate.addEventListener("click", async () => {
+        btnCheckUpdate.disabled = true;
+        btnCheckUpdate.textContent = currentLang === "en" ? "Checking..." : "Memeriksa...";
+        await checkAppUpdate(false);
+        btnCheckUpdate.disabled = false;
+        btnCheckUpdate.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" style="margin-right: 4px; vertical-align: middle;"><path fill="currentColor" d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>${currentLang === "en" ? "Check Update" : "Cek Pembaruan"}`;
+      });
+    }
+
+    const btnLocalExe = document.getElementById("btn-install-local-exe");
+    if (btnLocalExe) {
+      btnLocalExe.addEventListener("click", async () => {
+        try {
+          await invokeTauri("pick_and_install_local_exe");
+        } catch (err) {
+          showToast(err.message || "Gagal membuka installer lokal");
+        }
+      });
+    }
+  }
+
+  // --- In-App Updater (Windows) ---
+  async function checkAppUpdate(silent = false) {
+    try {
+      const res = await invokeTauri("check_app_update");
+      if (res && res.hasUpdate) {
+        showUpdateModal(res);
+      } else if (!silent) {
+        showToast(currentLang === "en" ? `Spectro is up to date (v${APP_VERSION}).` : `Spectro sudah menggunakan versi terbaru (v${APP_VERSION}).`);
+      }
+    } catch (e) {
+      if (!silent) showToast(currentLang === "en" ? "Failed to check update" : "Gagal memeriksa pembaruan");
+    }
+  }
+
+  function showUpdateModal(info) {
+    let modal = document.getElementById("update-modal-dialog");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "update-modal-dialog";
+      modal.className = "modal-overlay";
+      document.body.appendChild(modal);
+    }
+
+    const sizeMb = info.fileSize ? (info.fileSize / (1024 * 1024)).toFixed(1) + " MB" : "";
+
+    modal.innerHTML = `
+      <div class="modal-box" style="max-width: 460px; text-align: left; padding: 24px; border: 1px solid rgba(0, 240, 255, 0.3); box-shadow: 0 16px 48px rgba(0,0,0,0.8);">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="width: 38px; height: 38px; border-radius: 10px; background: rgba(0, 240, 255, 0.15); display: flex; align-items: center; justify-content: center; color: #00F0FF;">
+              <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
+            </div>
+            <div>
+              <h3 style="margin: 0; font-size: 1.15rem; color: #fff; font-weight: 700;">${currentLang === "en" ? "Update Available" : "Pembaruan Tersedia"}</h3>
+              <div style="font-size: 0.82rem; color: var(--text-secondary);">Spectro v${info.latestVersion} ${sizeMb ? `• ${sizeMb}` : ""}</div>
+            </div>
+          </div>
+          <button id="btn-close-update-modal" style="background:none; border:none; color:var(--text-secondary); cursor:pointer; font-size: 1.5rem; line-height: 1;">&times;</button>
+        </div>
+
+        <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 12px; margin-bottom: 16px; max-height: 140px; overflow-y: auto;">
+          <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); margin-bottom: 4px;">Catatan Rilis</div>
+          <div style="font-size: 0.85rem; color: var(--text-primary); line-height: 1.5; white-space: pre-wrap;">${escapeHtml(info.notes || "Pembaruan performa dan stabilitas Spectro.")}</div>
+        </div>
+
+        <div id="update-progress-container" style="display: none; margin-bottom: 16px;">
+          <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 6px;">
+            <span>${currentLang === "en" ? "Downloading update..." : "Mengunduh pembaruan..."}</span>
+            <span id="update-progress-pct" style="color: #00F0FF; font-weight: 600;">0%</span>
+          </div>
+          <div style="width: 100%; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden;">
+            <div id="update-progress-bar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #00F0FF, #0072FF); transition: width 0.2s ease;"></div>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+          <button id="btn-dismiss-update" class="btn-secondary-action">${currentLang === "en" ? "Later" : "Nanti"}</button>
+          <button id="btn-start-update" class="btn-primary-action" style="padding: 8px 20px; border-radius: 8px; font-weight: 600; background: linear-gradient(135deg, #00F0FF, #0072FF); color: #000; border: none; cursor: pointer;">
+            ${currentLang === "en" ? "Update Now" : "Perbarui Sekarang"}
+          </button>
+        </div>
+      </div>
+    `;
+
+    modal.classList.add("active");
+
+    const btnClose = modal.querySelector("#btn-close-update-modal");
+    const btnDismiss = modal.querySelector("#btn-dismiss-update");
+    const btnStart = modal.querySelector("#btn-start-update");
+    const progressContainer = modal.querySelector("#update-progress-container");
+    const progressPct = modal.querySelector("#update-progress-pct");
+    const progressBar = modal.querySelector("#update-progress-bar");
+
+    const closeModal = () => modal.classList.remove("active");
+    if (btnClose) btnClose.onclick = closeModal;
+    if (btnDismiss) btnDismiss.onclick = closeModal;
+
+    if (btnStart) {
+      btnStart.onclick = async () => {
+        btnStart.disabled = true;
+        btnStart.textContent = currentLang === "en" ? "Downloading..." : "Mengunduh...";
+        progressContainer.style.display = "block";
+
+        if (window.__TAURI__ && window.__TAURI__.event) {
+          window.__TAURI__.event.listen("update_download_progress", (ev) => {
+            const data = ev.payload || {};
+            const pct = data.percentage || 0;
+            if (progressBar) progressBar.style.width = pct + "%";
+            if (progressPct) progressPct.textContent = pct + "%";
+          });
+        }
+
+        try {
+          await invokeTauri("download_and_install_update", {
+            downloadUrl: info.downloadUrl,
+            fileName: info.fileName
+          });
+        } catch (err) {
+          alert("Gagal mengunduh pembaruan: " + (err.message || err));
+          btnStart.disabled = false;
+          btnStart.textContent = currentLang === "en" ? "Retry" : "Coba Lagi";
+        }
+      };
     }
   }
 
@@ -4448,6 +4601,7 @@
     renderHome();
     initAuth();
     initSpectroConnect();
+    setTimeout(() => checkAppUpdate(true), 4000);
   }
 
   // Run on DOM ready or immediately if already loaded

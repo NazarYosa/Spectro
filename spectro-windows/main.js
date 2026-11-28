@@ -1,4 +1,6 @@
-const { app, BrowserWindow, ipcMain, shell, session } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, session, dialog } = require('electron');
+const { spawn } = require('child_process');
+const https = require('https');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -940,4 +942,152 @@ ipcMain.handle('open_google_login', () => {
 
 ipcMain.handle('sync_browser_session', () => {
   throw new Error("Gunakan kode pairing Spectro Connect 6-digit untuk sinkronisasi instan");
+});
+
+// --- In-App Updater Handlers ---
+function isVersionNewer(remote, local) {
+  const rParts = (remote || "").replace(/^v/i, "").split(".").map(x => parseInt(x, 10) || 0);
+  const lParts = (local || "").replace(/^v/i, "").split(".").map(x => parseInt(x, 10) || 0);
+  const maxLen = Math.max(rParts.length, lParts.length);
+  for (let i = 0; i < maxLen; i++) {
+    const r = rParts[i] || 0;
+    const l = lParts[i] || 0;
+    if (r > l) return true;
+    if (r < l) return false;
+  }
+  return false;
+}
+
+ipcMain.handle('check_app_update', async () => {
+  return new Promise((resolve) => {
+    const options = {
+      hostname: 'api.github.com',
+      path: '/repos/NazarYosa/Spectro/releases/latest',
+      headers: {
+        'User-Agent': `Spectro-Windows/${app.getVersion()}`,
+        'Accept': 'application/vnd.github.v3+json'
+      }
+    };
+    const req = https.get(options, (res) => {
+      let data = '';
+      res.on('data', chunk => data += chunk);
+      res.on('end', () => {
+        try {
+          if (res.statusCode !== 200) {
+            return resolve({ hasUpdate: false, error: `HTTP ${res.statusCode}` });
+          }
+          const json = JSON.parse(data);
+          const tagName = json.tag_name || '';
+          const remoteVer = tagName.replace(/^v/i, '');
+          const currentVer = app.getVersion();
+          const hasUpdate = isVersionNewer(remoteVer, currentVer);
+          const assets = Array.isArray(json.assets) ? json.assets : [];
+          
+          let preferredAsset = assets.find(a => a.name.endsWith('-Setup.exe') || a.name === 'Spectro-Setup.exe')
+            || assets.find(a => a.name.endsWith('.exe'));
+
+          resolve({
+            hasUpdate,
+            currentVersion: currentVer,
+            latestVersion: remoteVer,
+            tagName: tagName,
+            notes: json.body || 'Pembaruan stabilitas dan performa Spectro.',
+            downloadUrl: preferredAsset ? preferredAsset.browser_download_url : null,
+            fileName: preferredAsset ? preferredAsset.name : 'Spectro-Setup.exe',
+            fileSize: preferredAsset ? preferredAsset.size : 0,
+            releaseUrl: json.html_url || 'https://github.com/NazarYosa/Spectro/releases'
+          });
+        } catch (e) {
+          resolve({ hasUpdate: false, error: e.message });
+        }
+      });
+    });
+    req.on('error', (err) => resolve({ hasUpdate: false, error: err.message }));
+    req.end();
+  });
+});
+
+ipcMain.handle('download_and_install_update', async (_, args = {}) => {
+  const { downloadUrl, fileName } = args;
+  if (!downloadUrl) throw new Error("URL unduhan tidak valid");
+
+  const targetPath = path.join(os.tmpdir(), fileName || 'Spectro-Setup.exe');
+
+  return new Promise((resolve, reject) => {
+    function downloadFile(url, redirects = 5) {
+      if (redirects <= 0) return reject(new Error("Terlalu banyak redirect"));
+      
+      const req = https.get(url, { headers: { 'User-Agent': 'Spectro-Windows' } }, (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          return downloadFile(res.headers.location, redirects - 1);
+        }
+        if (res.statusCode !== 200) {
+          return reject(new Error(`Download gagal: HTTP ${res.statusCode}`));
+        }
+
+        const totalBytes = parseInt(res.headers['content-length'] || '0', 10);
+        let downloadedBytes = 0;
+        const fileStream = fs.createWriteStream(targetPath);
+
+        res.on('data', (chunk) => {
+          downloadedBytes += chunk.length;
+          const percentage = totalBytes > 0 ? Math.round((downloadedBytes / totalBytes) * 100) : 0;
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('update_download_progress', { percentage, downloadedBytes, totalBytes });
+          }
+        });
+
+        res.pipe(fileStream);
+
+        fileStream.on('finish', () => {
+          fileStream.close(() => {
+            try {
+              const child = spawn(targetPath, [], { detached: true, stdio: 'ignore' });
+              child.unref();
+              setTimeout(() => {
+                app.quit();
+              }, 600);
+              resolve({ success: true, targetPath });
+            } catch (err) {
+              reject(err);
+            }
+          });
+        });
+
+        fileStream.on('error', (err) => {
+          fs.unlink(targetPath, () => {});
+          reject(err);
+        });
+      });
+
+      req.on('error', reject);
+    }
+
+    downloadFile(downloadUrl);
+  });
+});
+
+ipcMain.handle('pick_and_install_local_exe', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Pilih Berkas Installer Spectro (.exe)',
+    filters: [
+      { name: 'Spectro Executable / Installer', extensions: ['exe'] }
+    ],
+    properties: ['openFile']
+  });
+
+  if (!result.canceled && result.filePaths && result.filePaths.length > 0) {
+    const chosenPath = result.filePaths[0];
+    try {
+      const child = spawn(chosenPath, [], { detached: true, stdio: 'ignore' });
+      child.unref();
+      setTimeout(() => {
+        app.quit();
+      }, 600);
+      return { success: true };
+    } catch (err) {
+      throw new Error("Gagal menjalankan installer: " + err.message);
+    }
+  }
+  return { canceled: true };
 });

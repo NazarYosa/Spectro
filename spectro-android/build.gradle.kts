@@ -41,15 +41,21 @@ android {
         archivesName.set("spectro")
     }
 
-    // Release signing comes from environment variables set by the CI
+    // Release signing comes from environment variables set by the CI or fallback persistent project keystore
     signingConfigs {
         create("release") {
             val keystorePath = System.getenv("KEYSTORE_PATH")
+            val projectKeystore = file("spectro.keystore")
             if (keystorePath != null && file(keystorePath).exists()) {
                 storeFile = file(keystorePath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "spectromusic"
+                keyAlias = System.getenv("KEY_ALIAS") ?: "spectro"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: "spectromusic"
+            } else if (projectKeystore.exists()) {
+                storeFile = projectKeystore
+                storePassword = "spectromusic"
+                keyAlias = "spectro"
+                keyPassword = "spectromusic"
             }
         }
     }

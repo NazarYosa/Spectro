@@ -4,4 +4,14 @@
     <cache-path
         name="recap"
         path="recap/" />
+    <!-- In-app APK updates -->
+    <cache-path
+        name="updates"
+        path="updates/" />
+    <external-cache-path
+        name="external_updates"
+        path="updates/" />
+    <external-files-path
+        name="external_files"
+        path="." />
 </paths>
