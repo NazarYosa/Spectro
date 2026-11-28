@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import com.spectro.app.core.updater.AppUpdateManager
 import android.widget.Toast
 import kotlinx.coroutines.withContext

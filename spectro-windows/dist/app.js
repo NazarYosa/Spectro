@@ -95,7 +95,7 @@
       settings_btn_clear: "Bersihkan",
       settings_group_about: "Tentang Aplikasi",
       settings_about_app: "Spectro Music Player for Windows",
-      settings_about_version: "Versi 1.0.6 (Official Release)",
+      settings_about_version: "Versi 1.0.7 (Official Release)",
       settings_about_license: "Lisensi Bebas GPL-3.0",
       eq_title: "Pengatur Nada (Equalizer)",
       eq_preset: "Pilihan Suara",
@@ -166,7 +166,7 @@
       settings_btn_clear: "Clear Now",
       settings_group_about: "About Spectro",
       settings_about_app: "Spectro Music Player for Windows",
-      settings_about_version: "Version 1.0.6 (Official Release)",
+      settings_about_version: "Version 1.0.7 (Official Release)",
       settings_about_license: "Free & Open Source GPL-3.0",
       eq_title: "Equalizer & Tone",
       eq_preset: "Sound Preset",
@@ -3203,6 +3203,14 @@
 
   function applySession(session) {
     currentSession = session || { is_logged_in: false };
+    if (currentSession.is_logged_in) {
+      if (currentSession.device && !localStorage.getItem("spectro_connected_device")) {
+        localStorage.setItem("spectro_connected_device", currentSession.device);
+      }
+      if (currentSession.pair_id && !localStorage.getItem("spectro_pair_id")) {
+        localStorage.setItem("spectro_pair_id", currentSession.pair_id);
+      }
+    }
     const btnLogin = document.getElementById("btn-login");
     const userBadge = document.getElementById("user-badge");
     const userAvatarImg = document.getElementById("user-avatar-img");
@@ -3308,7 +3316,8 @@
         handle: payload.handle,
         photo_url: payload.photo_url,
         photo_base64: payload.photo_base64,
-        pair_id: pairId
+        pair_id: pairId,
+        device: payload.device || "Spectro Android"
       });
       await initAuth();
 
@@ -3723,7 +3732,7 @@
       item.classList.toggle("active", item.getAttribute("data-page") === "settings");
     });
 
-    const connectedDevice = localStorage.getItem("spectro_connected_device") || null;
+    const connectedDevice = localStorage.getItem("spectro_connected_device") || currentSession?.device || null;
     const isAccountConnected = !!(currentSession && currentSession.is_logged_in);
     const lyricsSettings = getLyricsSettings();
     const currentAudioQuality = localStorage.getItem("spectro_audio_quality") || "high";
@@ -4567,7 +4576,7 @@
     }
   }
 
-  const APP_VERSION = "1.0.6";
+  const APP_VERSION = "1.0.7";
   function checkVersionMigration() {
     try {
       const storedVer = localStorage.getItem("spectro_version");

@@ -759,6 +759,7 @@ ipcMain.handle('save_session', async (_, args = {}) => {
     handle: handle || args.handle || null,
     photo_url: photo_url || args.photo_url || null,
     pair_id: args.pair_id || null,
+    device: args.device || null,
     cookies
   };
   saveSessionData(sessionObj);

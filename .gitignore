@@ -12,6 +12,7 @@ local.properties
 # Signing keys
 *.jks
 *.keystore
+!spectro-android/spectro.keystore
 
 # Android Studio
 .idea/
