@@ -48,14 +48,14 @@ android {
             val projectKeystore = file("spectro.keystore")
             if (keystorePath != null && file(keystorePath).exists()) {
                 storeFile = file(keystorePath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "spectromusic"
-                keyAlias = System.getenv("KEY_ALIAS") ?: "spectro"
-                keyPassword = System.getenv("KEY_PASSWORD") ?: "spectromusic"
+                storePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "spectromusic"
+                keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "spectro"
+                keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "spectromusic"
             } else if (projectKeystore.exists()) {
                 storeFile = projectKeystore
-                storePassword = "spectromusic"
-                keyAlias = "spectro"
-                keyPassword = "spectromusic"
+                storePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "spectromusic"
+                keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "spectro"
+                keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "spectromusic"
             }
         }
     }

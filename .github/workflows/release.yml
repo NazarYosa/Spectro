@@ -7,6 +7,7 @@ on:
     paths:
       - spectro-android/build.gradle.kts
       - spectro-windows/package.json
+      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
@@ -104,9 +105,9 @@ jobs:
 
       - name: Build release APKs
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'spectromusic' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'spectro' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'spectromusic' }}
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
         run: |
