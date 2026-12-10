@@ -1,4 +1,4 @@
-﻿package com.spectro.app.core.storage
+package com.spectro.app.core.storage
 
 import android.content.Context
 import android.webkit.WebStorage
@@ -23,7 +23,7 @@ object StorageManager {
                 WebStorage.getInstance().deleteAllData()
             }
 
-            // 2. Wipe Chromium WebView GPUCache, Code Cache, and shader bloat
+            // 2. Wipe Chromium WebView GPUCache, Code Cache, and shader bloat (preserve Cookies for Google login)
             val appDataDir = runCatching { app.applicationInfo.dataDir?.let { File(it) } }.getOrNull()
             val webViewDir = appDataDir?.let { File(it, "app_webview") }
             if (webViewDir != null && webViewDir.exists() && webViewDir.isDirectory) {
@@ -32,7 +32,11 @@ object StorageManager {
                     File(webViewDir, "Default/Code Cache"),
                     File(webViewDir, "Default/Cache"),
                     File(webViewDir, "Default/DawnCache"),
+                    File(webViewDir, "Default/DawnGraphiteCache"),
+                    File(webViewDir, "Default/DawnWebGPUCache"),
                     File(webViewDir, "Default/Service Worker"),
+                    File(webViewDir, "Default/blob_storage"),
+                    File(webViewDir, "Default/VideoDecodeStats"),
                     File(webViewDir, "GrShaderCache"),
                     File(webViewDir, "ShaderCache"),
                     File(webViewDir, "Crash Reports")
@@ -44,9 +48,25 @@ object StorageManager {
                 }
             }
 
-            // 3. Clear standard cache directory
+            // 3. Clear standard cache directory (preserve active update APKs written in the last 10 minutes)
+            val now = System.currentTimeMillis()
             runCatching {
                 app.cacheDir?.listFiles()?.forEach { file ->
+                    if (file.name == "updates") {
+                        file.listFiles()?.forEach { apk ->
+                            if (now - apk.lastModified() > 10 * 60 * 1000L) {
+                                runCatching { apk.deleteRecursively() }
+                            }
+                        }
+                    } else {
+                        runCatching { file.deleteRecursively() }
+                    }
+                }
+            }
+
+            // Also clean stale code_cache artifacts if any
+            runCatching {
+                app.codeCacheDir?.listFiles()?.forEach { file ->
                     runCatching { file.deleteRecursively() }
                 }
             }

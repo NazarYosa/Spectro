@@ -1,4 +1,4 @@
-﻿package com.spectro.app.features.search.data
+package com.spectro.app.features.search.data
 
 // Android context
 import android.content.Context
@@ -48,7 +48,7 @@ class SearchRepository(context: Context) {
     suspend fun search(query: String, category: SearchCategory, keepsHistory: Boolean = true): Result<SearchPage> {
         val session = currentSession(appContext).let { if (!keepsHistory || PrivacyPrefs.pauseSearchHistory) it.copy(cookies = null) else it }
         val page = InnerTubeClient.search(session, query = query, params = category.params)
-            .mapCatching { SearchParser.parsePage(it, category) }
+            .mapCatching { SearchRelevance.refine(query, SearchParser.parsePage(it, category), category) }
 
         return page
     }

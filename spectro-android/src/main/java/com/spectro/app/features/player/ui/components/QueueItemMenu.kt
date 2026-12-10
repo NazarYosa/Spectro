@@ -10,11 +10,14 @@ import androidx.compose.ui.res.stringResource
 import com.spectro.app.R
 import com.spectro.app.core.device.artistLine
 import com.spectro.app.core.device.isDeviceTrack
+import com.spectro.app.core.radio.isRadioTrack
 import com.spectro.app.core.designsystem.components.LocalSheetClose
 import com.spectro.app.core.designsystem.components.SpectroSheet
 import com.spectro.app.core.designsystem.icons.SpectroIcons
 import com.spectro.app.core.designsystem.theme.DarkColors
+import com.spectro.app.core.playback.PlayerConnection
 import com.spectro.app.core.playback.QueueEntry
+import com.spectro.app.core.playback.RadioMode
 import com.spectro.app.features.menu.CardMenuHead
 import com.spectro.app.features.menu.CardMenuLayout
 import com.spectro.app.features.menu.MenuCard
@@ -46,6 +49,24 @@ fun QueueItemMenu(
                     )
                 },
                 options = {
+                    if (!isDeviceTrack(track.id) && !isRadioTrack(track.id)) {
+                        MenuCard(
+                            SpectroIcons.Mix,
+                            stringResource(R.string.menu_start_ytm_mix),
+                            subtitle = stringResource(R.string.menu_start_ytm_mix_sub)
+                        ) {
+                            closeSheet()
+                            PlayerConnection.play(context, track, RadioMode.YouTubeMusicMix)
+                        }
+                        MenuCard(
+                            SpectroIcons.QueueMusic,
+                            stringResource(R.string.menu_start_spectro_queue),
+                            subtitle = stringResource(R.string.menu_start_spectro_queue_sub)
+                        ) {
+                            closeSheet()
+                            PlayerConnection.play(context, track, RadioMode.SpectroSmart)
+                        }
+                    }
                     if (canPlayNext) {
                         MenuCard(SpectroIcons.PlaylistPlay, stringResource(R.string.queue_play_next)) {
                             onPlayNext()

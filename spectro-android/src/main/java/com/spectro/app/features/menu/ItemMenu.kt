@@ -51,6 +51,7 @@ import com.spectro.app.core.innertube.InnerTubeClient
 import com.spectro.app.core.innertube.currentSession
 import com.spectro.app.core.playback.SleepTimer
 import com.spectro.app.core.playback.PlayerConnection
+import com.spectro.app.core.playback.RadioMode
 import com.spectro.app.core.playback.RadioQueue
 import com.spectro.app.core.designsystem.components.OverlaySheet
 import com.spectro.app.features.collection.ui.showCollectionMenu
@@ -228,8 +229,26 @@ fun ItemMenuHost() {
 
         // The other options, one card under the other
         val options: @Composable () -> Unit = {
+            if (!isRadio && !isDevice) {
+                MenuCard(
+                    SpectroIcons.Mix,
+                    stringResource(R.string.menu_start_ytm_mix),
+                    subtitle = stringResource(R.string.menu_start_ytm_mix_sub)
+                ) {
+                    closeSheet()
+                    PlayerConnection.play(context, track, RadioMode.YouTubeMusicMix)
+                }
+                MenuCard(
+                    SpectroIcons.QueueMusic,
+                    stringResource(R.string.menu_start_spectro_queue),
+                    subtitle = stringResource(R.string.menu_start_spectro_queue_sub)
+                ) {
+                    closeSheet()
+                    PlayerConnection.play(context, track, RadioMode.SpectroSmart)
+                }
+            }
             if (!isRadio) {
-                MenuCard(SpectroIcons.QueueMusic, stringResource(R.string.menu_add_to_queue)) {
+                MenuCard(SpectroIcons.PlaylistAdd, stringResource(R.string.menu_add_to_queue)) {
                     if (PlayerConnection.addTrackToQueue(context, track)) Toasts.show(resources.getString(R.string.menu_added_to_queue))
                 }
             }

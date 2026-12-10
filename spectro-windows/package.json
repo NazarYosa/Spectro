@@ -1,7 +1,7 @@
 {
   "name": "spectro",
   "productName": "Spectro",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Spectro Music Desktop Player",
   "main": "main.js",
   "author": "Nazar Yosa",

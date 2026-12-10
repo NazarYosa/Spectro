@@ -47,8 +47,15 @@ private const val RadioRetryMillis = 600L
 // Prefix of the id of the page of an album
 private const val AlbumPagePrefix = "MPRE"
 
-// The kind of a video that someone uploaded, not an artist, its line names the channel
+// Official audio vs user-generated upload types
+private const val OfficialAudioType = "MUSIC_VIDEO_TYPE_ATV"
 private const val UploadType = "MUSIC_VIDEO_TYPE_UGC"
+
+// How the queue should be populated when starting playback of a track
+enum class RadioMode {
+    SpectroSmart,
+    YouTubeMusicMix
+}
 
 // Pages a song leads to, the ids of its artists and of its album when it has one, with the name of the album
 class TrackLinks(
@@ -69,6 +76,20 @@ class RadioPage(
     val continuation: String?
 )
 
+private data class CandidateTrack(
+    val track: PlayableTrack,
+    val albumName: String?,
+    val isUgc: Boolean,
+    val isOfficialAudio: Boolean,
+    val rawRank: Int
+)
+
+private class RawRadioPage(
+    val candidates: List<CandidateTrack>,
+    val playlistId: String,
+    val continuation: String?
+)
+
 private fun cleanTitle(title: String): String =
     title.lowercase()
         .replace(Regex("""\s*[\(\[](feat\.|ft\.|official|video|audio|lyrics|hd|remix).*?[\)\]]""", RegexOption.IGNORE_CASE), "")
@@ -84,14 +105,19 @@ private val ExcludedKeywords = listOf(
     "nightcore", "8d audio", "tiktok version", "live concert", "live performance",
     "mashup", "aesthetic", "edit", "tutorial", "fingerstyle", "short", "shorts",
     "synthesia", "chords", "backing track", "whatsapp status", "status video",
-    "top nhạc", "kompilasi", "compilation", "kumpulan lagu"
+    "top nhạc", "kompilasi", "compilation", "kumpulan lagu",
+    "only the best part", "best part", "intro only", "outro", "jedag jedug", "koplo"
 )
 
-private fun isDerivativeOrJunk(title: String, artist: String?, seedTitle: String?): Boolean {
+private fun isDerivativeOrJunk(candidate: CandidateTrack, seedTitle: String?): Boolean {
+    if (candidate.isUgc) return true
+    val title = candidate.track.title
+    val artist = candidate.track.artist
     val lowerTitle = title.lowercase()
     val lowerArtist = (artist ?: "").lowercase()
-    if (ExcludedKeywords.any { lowerTitle.contains(it) || lowerArtist.contains(it) }) return true
-    if (seedTitle?.lowercase()?.contains("live") != true) {
+    val lowerSeed = (seedTitle ?: "").lowercase()
+    if (ExcludedKeywords.any { kw -> !lowerSeed.contains(kw) && (lowerTitle.contains(kw) || lowerArtist.contains(kw)) }) return true
+    if (!lowerSeed.contains("live")) {
         if (lowerTitle.contains("(live") || lowerTitle.contains("[live") || lowerTitle.contains("live version") || lowerTitle.contains("live audio")) {
             return true
         }
@@ -104,44 +130,68 @@ private fun isDerivativeOrJunk(title: String, artist: String?, seedTitle: String
     return false
 }
 
-private fun organizePopularQueue(validTracks: List<PlayableTrack>, seedArtist: String?): List<PlayableTrack> {
-    if (validTracks.size <= 1) return validTracks
+// Scores and tiers candidates so established, recognizable studio hits stay in the top Up Next slots
+// instead of letting obscure single uploads jump to the front via blind full-pool shuffling.
+private fun organizePopularQueue(candidates: List<CandidateTrack>, seedArtist: String?): List<PlayableTrack> {
+    if (candidates.size <= 1) return candidates.map { it.track }
 
-    // 1. YouTube Music RDAMVM ranking puts the highest-engagement, most viral global hits in the top 20-25 positions.
-    // Limit seed artist to at most 2 appearances in the top hit pool to avoid mono-artist flood.
     val normalizedSeedArtist = (seedArtist ?: "").lowercase().trim()
-    var seedArtistCount = 0
+    val artistFrequency = mutableMapOf<String, Int>()
+    for (c in candidates) {
+        val primary = (c.track.artist ?: "").lowercase().split(",", "&", "feat.", "ft.").firstOrNull()?.trim().orEmpty()
+        if (primary.isNotEmpty()) artistFrequency[primary] = (artistFrequency[primary] ?: 0) + 1
+    }
 
-    val topHitsPool = mutableListOf<PlayableTrack>()
-    val secondaryPool = mutableListOf<PlayableTrack>()
+    val scored = candidates.map { c ->
+        val titleLower = c.track.title.lowercase().trim()
+        val artistLower = (c.track.artist ?: "").lowercase().trim()
+        val primaryArtist = artistLower.split(",", "&", "feat.", "ft.").firstOrNull()?.trim().orEmpty()
+        val albumLower = (c.albumName ?: "").lowercase().trim()
 
-    for (i in validTracks.indices) {
-        val track = validTracks[i]
-        val artistLower = (track.artist ?: "").lowercase().trim()
         val isSeedArtist = normalizedSeedArtist.isNotEmpty() &&
             (artistLower.contains(normalizedSeedArtist) || normalizedSeedArtist.contains(artistLower))
+        val hasStudioAlbum = albumLower.isNotEmpty() && albumLower != "single" && albumLower != titleLower
+        val freq = artistFrequency[primaryArtist] ?: 1
 
+        var score = (50 - c.rawRank).coerceAtLeast(0) * 8
+        if (c.isOfficialAudio) score += 120
+        if (hasStudioAlbum) score += 280
+        if (isSeedArtist) score += 160
+        if (freq >= 2) score += 140
+        if (c.track.artworkUrl != null) score += 20
+
+        Triple(c, score, isSeedArtist)
+    }.sortedByDescending { it.second }
+
+    var seedArtistCount = 0
+    val topHitsPool = mutableListOf<PlayableTrack>()
+    val midHitsPool = mutableListOf<PlayableTrack>()
+    val deepPool = mutableListOf<PlayableTrack>()
+
+    for ((c, _, isSeedArtist) in scored) {
         if (isSeedArtist) {
-            if (seedArtistCount < 2 && i < 25) {
+            if (seedArtistCount < 2 && topHitsPool.size < 12) {
                 seedArtistCount++
-                topHitsPool.add(track)
+                topHitsPool.add(c.track)
+            } else if (midHitsPool.size < 14) {
+                midHitsPool.add(c.track)
             } else {
-                secondaryPool.add(track)
+                deepPool.add(c.track)
             }
         } else {
-            if (topHitsPool.size < 20) {
-                topHitsPool.add(track)
-            } else {
-                secondaryPool.add(track)
+            when {
+                topHitsPool.size < 10 -> topHitsPool.add(c.track)
+                midHitsPool.size < 14 -> midHitsPool.add(c.track)
+                else -> deepPool.add(c.track)
             }
         }
     }
 
-    // 2. Dynamically randomize/shuffle top hits pool so every single play produces a completely fresh mix
-    val shuffledTopPool = topHitsPool.shuffled()
-    val shuffledSecondary = secondaryPool.shuffled()
+    // Windowed shuffle preserves tier quality while ensuring every replay produces a fresh sequence
+    val shuffledTop = topHitsPool.shuffled()
+    val shuffledMid = midHitsPool.shuffled()
+    val shuffledDeep = deepPool.shuffled()
 
-    // 3. Interleave artists to guarantee variety (no 2 consecutive tracks from the same artist)
     fun interleave(tracks: List<PlayableTrack>, initialArtist: String?): List<PlayableTrack> {
         val result = mutableListOf<PlayableTrack>()
         val pool = tracks.toMutableList()
@@ -160,32 +210,52 @@ private fun organizePopularQueue(validTracks: List<PlayableTrack>, seedArtist: S
         return result
     }
 
-    val primaryCurated = interleave(shuffledTopPool, seedArtist)
-    val lastArtist = primaryCurated.lastOrNull()?.artist ?: seedArtist
-    val secondaryCurated = interleave(shuffledSecondary, lastArtist)
+    val primaryCurated = interleave(shuffledTop, seedArtist)
+    val afterPrimary = primaryCurated.lastOrNull()?.artist ?: seedArtist
+    val midCurated = interleave(shuffledMid, afterPrimary)
+    val afterMid = midCurated.lastOrNull()?.artist ?: afterPrimary
+    val deepCurated = interleave(shuffledDeep, afterMid)
 
-    val combined = mutableListOf<PlayableTrack>()
-    combined.addAll(primaryCurated)
-    combined.addAll(secondaryCurated)
-    return combined
+    return primaryCurated + midCurated + deepCurated
 }
 
 // The radio of a song, the queue YouTube Music plays after it, adapted from Metrolist (GPL-3.0)
 internal object RadioQueue {
     // First page of the radio of a song, which starts with the song itself
     // YouTube sometimes answers with a radio that has only the song itself, or fails, so it is asked again a few times, as Metrolist (GPL-3.0) does
-    suspend fun start(context: Context, videoId: String): Result<RadioPage> {
+    suspend fun start(context: Context, videoId: String, mode: RadioMode = RadioMode.SpectroSmart): Result<RadioPage> {
         var result = page(context, videoId, RadioPrefix + videoId, continuation = null)
         for (attempt in 0 until RadioRetries) {
-            if (result.getOrNull()?.let { it.tracks.size > 1 } == true) break
+            if (result.getOrNull()?.let { it.candidates.size > 1 } == true) break
             delay(RadioRetryMillis)
             result = page(context, videoId, RadioPrefix + videoId, continuation = null)
         }
         return result.map { originalPage ->
-            val allTracks = originalPage.tracks
-            val currentTrack = allTracks.firstOrNull { it.id == videoId } ?: allTracks.firstOrNull()
-            val seedTitle = currentTrack?.title
+            val allCandidates = originalPage.candidates
+            val currentCandidate = allCandidates.firstOrNull { it.track.id == videoId } ?: allCandidates.firstOrNull()
+            val currentTrack = currentCandidate?.track
 
+            if (mode == RadioMode.YouTubeMusicMix) {
+                // Native YouTube Music Mix/Radio: preserve YouTube Music's own curated sequence
+                val seenIds = mutableSetOf<String>()
+                val nativeQueue = mutableListOf<PlayableTrack>()
+                if (currentTrack != null) {
+                    seenIds.add(currentTrack.id)
+                    nativeQueue.add(currentTrack)
+                }
+                for (c in allCandidates) {
+                    if (seenIds.add(c.track.id)) {
+                        nativeQueue.add(c.track)
+                    }
+                }
+                return@map RadioPage(
+                    tracks = nativeQueue,
+                    playlistId = originalPage.playlistId,
+                    continuation = originalPage.continuation
+                )
+            }
+
+            val seedTitle = currentTrack?.title
             val seenKeys = mutableSetOf<String>()
             val seenIds = mutableSetOf<String>()
             if (currentTrack != null) {
@@ -194,22 +264,17 @@ internal object RadioQueue {
                 if (k.isNotEmpty()) seenKeys.add(k)
             }
 
-            // 1-Genre & Popular Hits Filter (Sama seperti di APK v1.0.0):
-            // Saring konten sampah, cover, karaoke, slowed, reverb, dan duplikat
-            val validRemaining = allTracks.filter { it.id != currentTrack?.id }
-                .filter { track ->
-                    if (track.id in seenIds) return@filter false
-                    val key = cleanTitle(track.title)
+            val validRemaining = allCandidates.filter { it.track.id != currentTrack?.id }
+                .filter { candidate ->
+                    if (candidate.track.id in seenIds) return@filter false
+                    val key = cleanTitle(candidate.track.title)
                     if (key.isNotEmpty() && key in seenKeys) return@filter false
-                    if (isDerivativeOrJunk(track.title, track.artist, seedTitle)) return@filter false
-                    seenIds.add(track.id)
+                    if (isDerivativeOrJunk(candidate, seedTitle)) return@filter false
+                    seenIds.add(candidate.track.id)
                     if (key.isNotEmpty()) seenKeys.add(key)
                     true
                 }
 
-            // Pengacakan Dinamis Populer Bertingkat (Tiered Popularity Dynamic Shuffle):
-            // Mengelompokkan lagu ke dalam tier popularitas teratas (superhits) dan mengacak dinamis
-            // dengan interleaving artis agar variasi selalu segar dan lagu berikutnya dijamin populer
             val organizedRemaining = organizePopularQueue(validRemaining, currentTrack?.artist)
 
             val curatedQueue = mutableListOf<PlayableTrack>()
@@ -227,7 +292,13 @@ internal object RadioQueue {
     }
 
     // The page after the last one asked
-    suspend fun more(context: Context, videoId: String, playlistId: String, continuation: String): Result<RadioPage> {
+    suspend fun more(
+        context: Context,
+        videoId: String,
+        playlistId: String,
+        continuation: String,
+        mode: RadioMode = RadioMode.SpectroSmart
+    ): Result<RadioPage> {
         var result = page(context, videoId, playlistId, continuation)
         for (attempt in 0 until RadioRetries) {
             if (result.isSuccess) break
@@ -235,11 +306,19 @@ internal object RadioQueue {
             result = page(context, videoId, playlistId, continuation)
         }
         return result.map { nextPage ->
+            if (mode == RadioMode.YouTubeMusicMix) {
+                return@map RadioPage(
+                    tracks = nextPage.candidates.map { it.track }.distinctBy { it.id },
+                    playlistId = nextPage.playlistId,
+                    continuation = nextPage.continuation
+                )
+            }
+
             val seenKeys = mutableSetOf<String>()
-            val filtered = nextPage.tracks.filter { track ->
-                val key = cleanTitle(track.title)
+            val filtered = nextPage.candidates.filter { candidate ->
+                val key = cleanTitle(candidate.track.title)
                 if (key.isNotEmpty() && key in seenKeys) return@filter false
-                if (isDerivativeOrJunk(track.title, track.artist, null)) return@filter false
+                if (isDerivativeOrJunk(candidate, null)) return@filter false
                 if (key.isNotEmpty()) seenKeys.add(key)
                 true
             }
@@ -306,7 +385,7 @@ internal object RadioQueue {
     }
 
     // Asks a page of the queue and reads its songs
-    private suspend fun page(context: Context, videoId: String, playlistId: String, continuation: String?): Result<RadioPage> =
+    private suspend fun page(context: Context, videoId: String, playlistId: String, continuation: String?): Result<RawRadioPage> =
         InnerTubeClient.next(currentSession(context), videoId, playlistId, continuation).mapCatching { response ->
             val panel = response.objectAt("continuationContents", "playlistPanelContinuation")
                 ?: response.objectAt(
@@ -317,21 +396,22 @@ internal object RadioQueue {
                 ?: throw IllegalStateException("No queue in the answer")
 
             // A signed in answer wraps most rows with the other version of the same recording, so a video is swapped for its song when there is one
-            val rows = panel.arrayAt("contents").objects().mapNotNull { row ->
+            val rows = panel.arrayAt("contents").objects().mapIndexedNotNull { idx, row ->
                 val wrapper = row.optJSONObject("playlistPanelVideoWrapperRenderer")
                 val primary = (row.optJSONObject("playlistPanelVideoRenderer")
-                    ?: wrapper?.objectAt("primaryRenderer", "playlistPanelVideoRenderer"))?.let(::trackOf) ?: return@mapNotNull null
+                    ?: wrapper?.objectAt("primaryRenderer", "playlistPanelVideoRenderer"))?.let { candidateOf(it, idx) }
+                    ?: return@mapIndexedNotNull null
                 val song = wrapper?.arrayAt("counterpart").objects()
-                    .mapNotNull { it.objectAt("counterpartRenderer", "playlistPanelVideoRenderer")?.let(::trackOf) }
-                    .firstOrNull { !it.isVideo }
-                if (primary.isVideo && primary.id != videoId && song != null) song else primary
-            }.filter { !ContentPrefs.hideExplicit || !it.isExplicit || it.id == videoId }
+                    .mapNotNull { it.objectAt("counterpartRenderer", "playlistPanelVideoRenderer")?.let { c -> candidateOf(c, idx) } }
+                    .firstOrNull { !it.track.isVideo }
+                if (primary.track.isVideo && primary.track.id != videoId && song != null) song else primary
+            }.filter { !ContentPrefs.hideExplicit || !it.track.isExplicit || it.track.id == videoId }
 
             // The radio plays songs, the video the user chose stays, and a page with no song at all is kept as it came
-            val songs = rows.filter { !it.isVideo || it.id == videoId }
+            val songs = rows.filter { !it.track.isVideo || it.track.id == videoId }
 
-            RadioPage(
-                tracks = if (songs.any { it.id != videoId }) songs else rows,
+            RawRadioPage(
+                candidates = if (songs.any { it.track.id != videoId }) songs else rows,
                 playlistId = panel.stringAt("playlistId") ?: playlistId,
                 continuation = panel.arrayAt("continuations").objects().firstNotNullOfOrNull { next ->
                     next.stringAt("nextRadioContinuationData", "continuation")
@@ -340,12 +420,20 @@ internal object RadioQueue {
             )
         }
 
-    // A song of the queue, with its largest picture
-    private fun trackOf(renderer: JSONObject): PlayableTrack? {
+    // A song of the queue, with its largest picture and metadata signals for popularity tiering
+    private fun candidateOf(renderer: JSONObject, rawRank: Int): CandidateTrack? {
         val id = renderer.stringAt("videoId") ?: return null
         val title = renderer.stringAt("title", "runs", 0, "text") ?: return null
+        val musicVideoType = renderer.stringAt(
+            "navigationEndpoint", "watchEndpoint", "watchEndpointMusicSupportedConfigs",
+            "watchEndpointMusicConfig", "musicVideoType"
+        )
+        val longRuns = renderer.arrayAt("longBylineText", "runs").objects()
+        val albumName = longRuns.firstOrNull { run ->
+            run.stringAt("navigationEndpoint", "browseEndpoint", "browseId")?.startsWith(AlbumPagePrefix) == true
+        }?.stringAt("text")?.trim()
 
-        return PlayableTrack(
+        val track = PlayableTrack(
             id = id,
             title = title,
             artist = renderer.arrayAt("shortBylineText", "runs").objects()
@@ -353,11 +441,16 @@ internal object RadioQueue {
                 .ifBlank { null },
             artworkUrl = renderer.arrayAt("thumbnail", "thumbnails").objects().lastOrNull()?.stringAt("url"),
             durationMs = renderer.stringAt("lengthText", "runs", 0, "text")?.let(::parseTime) ?: 0L,
-            isVideo = renderer.stringAt(
-                "navigationEndpoint", "watchEndpoint", "watchEndpointMusicSupportedConfigs",
-                "watchEndpointMusicConfig", "musicVideoType"
-            ) in VideoTypes,
+            isVideo = musicVideoType in VideoTypes,
             isExplicit = HomeParser.hasExplicitBadge(renderer.arrayAt("badges"))
+        )
+
+        return CandidateTrack(
+            track = track,
+            albumName = albumName,
+            isUgc = musicVideoType == UploadType,
+            isOfficialAudio = musicVideoType == OfficialAudioType,
+            rawRank = rawRank
         )
     }
 

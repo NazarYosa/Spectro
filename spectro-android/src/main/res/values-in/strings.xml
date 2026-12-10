@@ -400,6 +400,10 @@
     <string name="menu_go_to_album">Buka album</string>
     <string name="menu_go_to_artist">Buka halaman artis</string>
     <string name="menu_start_radio">Mulai mix</string>
+    <string name="menu_start_ytm_mix">Mulai Mix / Radio YouTube Music</string>
+    <string name="menu_start_ytm_mix_sub">Antrean mix asli dari YouTube Music</string>
+    <string name="menu_start_spectro_queue">Putar Antrean Algoritma Spectro</string>
+    <string name="menu_start_spectro_queue_sub">Antrean lagu populer terkurasi &amp; familier</string>
     <string name="menu_link_error">Halaman lagu ini tidak ditemukan</string>
     <string name="menu_credits">Kredit lagu</string>
     <string name="menu_credits_error">Kredit lagu ini gagal dimuat</string>

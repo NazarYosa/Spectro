@@ -1,4 +1,4 @@
-﻿package com.spectro.app.features.menu
+package com.spectro.app.features.menu
 
 // Android and Compose layouts
 import androidx.compose.foundation.layout.ColumnScope
@@ -195,7 +195,9 @@ internal fun CardMenuLayout(head: @Composable () -> Unit, options: @Composable (
     } else {
         Column(
             verticalArrangement = Arrangement.spacedBy(ItemMenuDimens.CardGap),
-            modifier = Modifier.padding(start = ItemMenuDimens.CardsSide, end = ItemMenuDimens.CardsSide, bottom = PlayerDimens.OptionsBottom)
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = ItemMenuDimens.CardsSide, end = ItemMenuDimens.CardsSide, bottom = PlayerDimens.OptionsBottom)
         ) {
             head()
             options()

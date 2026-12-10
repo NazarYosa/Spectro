@@ -417,6 +417,10 @@
     <string name="menu_go_to_album">Go to album</string>
     <string name="menu_go_to_artist">Go to the artist page</string>
     <string name="menu_start_radio">Start a mix</string>
+    <string name="menu_start_ytm_mix">Start YouTube Music Mix / Radio</string>
+    <string name="menu_start_ytm_mix_sub">Original mix queue curated by YouTube Music</string>
+    <string name="menu_start_spectro_queue">Play with Spectro Smart Queue</string>
+    <string name="menu_start_spectro_queue_sub">Optimized popular &amp; familiar hits queue</string>
     <string name="menu_link_error">Could not find the page of this song</string>
     <string name="menu_credits">Song credits</string>
     <string name="menu_credits_error">Could not load the credits of this song</string>

@@ -2551,4 +2551,173 @@ body {
   fill: #000;
 }
 
+/* Three-dots menu button & YouTube Music style floating track menu */
+.track-more-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, opacity 0.18s ease;
+  flex-shrink: 0;
+}
+
+.track-more-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.music-card .track-more-btn.card-corner-more {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(12, 12, 14, 0.72);
+  color: #ffffff;
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  z-index: 3;
+}
+
+.music-card:hover .track-more-btn.card-corner-more,
+.track-more-btn.card-corner-more:focus-visible {
+  opacity: 1;
+}
+
+.quick-card .track-more-btn.quick-more-btn {
+  margin-right: 8px;
+  opacity: 0.75;
+}
+
+.quick-card:hover .track-more-btn.quick-more-btn {
+  opacity: 1;
+}
+
+.queue-item .track-more-btn.queue-more-btn {
+  opacity: 0;
+  width: 28px;
+  height: 28px;
+}
+
+.queue-item:hover .track-more-btn.queue-more-btn {
+  opacity: 1;
+}
+
+.spectro-track-menu {
+  position: fixed;
+  z-index: 99999;
+  min-width: 268px;
+  max-width: 310px;
+  background: #1f1f23;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(16px);
+}
+
+.spectro-track-menu.hidden {
+  display: none;
+}
+
+.spectro-track-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 10px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 4px;
+}
+
+.spectro-track-menu-head img {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.spectro-track-menu-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.spectro-track-menu-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spectro-track-menu-artist {
+  font-size: 0.76rem;
+  color: var(--accent-cyan);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spectro-track-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 10px;
+  border: none;
+  background: transparent;
+  color: #f3f3f3;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.spectro-track-menu-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.spectro-track-menu-item svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+
+.spectro-track-menu-item.highlight svg {
+  color: var(--accent-cyan);
+}
+
+.spectro-track-menu-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.spectro-track-menu-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.spectro-track-menu-sub {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  line-height: 1.25;
+  margin-top: 2px;
+}
+
+.spectro-track-menu-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 4px 6px;
+}
+
+
 

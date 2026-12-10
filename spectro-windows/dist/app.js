@@ -21,7 +21,8 @@
     currentPlaylist: null,
     currentVolume: parseFloat(localStorage.getItem("spectro_volume") || "0.8"),
     radioContinuation: null,
-    isExtendingQueue: false
+    isExtendingQueue: false,
+    radioMode: "spectro_smart"
   };
 
   // Auth State
@@ -95,7 +96,7 @@
       settings_btn_clear: "Bersihkan",
       settings_group_about: "Tentang Aplikasi",
       settings_about_app: "Spectro Music Player for Windows",
-      settings_about_version: "Versi 1.0.7 (Official Release)",
+      settings_about_version: "Versi 1.0.8 (Official Release)",
       settings_about_license: "Lisensi Bebas GPL-3.0",
       eq_title: "Pengatur Nada (Equalizer)",
       eq_preset: "Pilihan Suara",
@@ -166,7 +167,7 @@
       settings_btn_clear: "Clear Now",
       settings_group_about: "About Spectro",
       settings_about_app: "Spectro Music Player for Windows",
-      settings_about_version: "Version 1.0.7 (Official Release)",
+      settings_about_version: "Version 1.0.8 (Official Release)",
       settings_about_license: "Free & Open Source GPL-3.0",
       eq_title: "Equalizer & Tone",
       eq_preset: "Sound Preset",
@@ -741,7 +742,8 @@
     "nightcore", "8d audio", "tiktok version", "live concert", "live performance",
     "mashup", "aesthetic", "edit", "tutorial", "fingerstyle", "short", "shorts",
     "synthesia", "chords", "backing track", "whatsapp status", "status video",
-    "top nhạc", "kompilasi", "compilation", "kumpulan lagu"
+    "top nhạc", "kompilasi", "compilation", "kumpulan lagu",
+    "only the best part", "best part", "intro only", "outro", "jedag jedug", "koplo"
   ];
 
   function parsePopularity(bylineRuns) {
@@ -771,7 +773,8 @@
 
   function isDerivativeOrJunk(title, artist, seedTitle, extra = null) {
     const raw = `${title} ${artist}`.toLowerCase();
-    if (ExcludedKeywords.some(b => raw.includes(b))) return true;
+    const lowerSeed = (seedTitle || "").toLowerCase();
+    if (ExcludedKeywords.some(b => !lowerSeed.includes(b) && raw.includes(b))) return true;
 
     // Reject user-generated content (non-official uploads)
     if (extra?.musicVideoType === "MUSIC_VIDEO_TYPE_UGC") return true;
@@ -781,7 +784,7 @@
     if (extra?.likes > 0 && extra.likes < 3000) return true;
 
     // Reject live versions unless seed song was already live
-    if (seedTitle && !seedTitle.toLowerCase().includes("live")) {
+    if (!lowerSeed.includes("live")) {
       if (raw.includes("(live") || raw.includes("[live") || raw.includes("live version") || raw.includes("live audio")) {
         return true;
       }
@@ -799,40 +802,62 @@
   function organizePopularQueue(validTracks, seedArtist) {
     if (!validTracks || validTracks.length <= 1) return validTracks;
 
-    // 1. YouTube Music RDAMVM ranking puts the highest-engagement, most viral global hits in the top 20-25 positions.
-    // We limit the seed artist to at most 2 appearances in the top hit pool to avoid mono-artist flood.
     const normalizedSeedArtist = (seedArtist || "").toLowerCase().trim();
+    const artistFrequency = {};
+    for (const t of validTracks) {
+      const primary = (t.artist || "").toLowerCase().split(/,|&|feat\.|ft\./)[0]?.trim() || "";
+      if (primary) artistFrequency[primary] = (artistFrequency[primary] || 0) + 1;
+    }
+
+    // Score candidates by YouTube affinity rank, official audio type, studio album signal, and artist prominence
+    const scored = validTracks.map((t, i) => {
+      const titleLower = (t.title || "").toLowerCase().trim();
+      const artistLower = (t.artist || "").toLowerCase().trim();
+      const primaryArtist = artistLower.split(/,|&|feat\.|ft\./)[0]?.trim() || "";
+      const albumLower = (t.album || "").toLowerCase().trim();
+
+      const isSeedArtist = !!(normalizedSeedArtist && (artistLower.includes(normalizedSeedArtist) || normalizedSeedArtist.includes(artistLower)));
+      const hasStudioAlbum = !!(albumLower && albumLower !== "single" && albumLower !== titleLower);
+      const freq = artistFrequency[primaryArtist] || 1;
+
+      let score = Math.max(0, 50 - (typeof t.rawRank === "number" ? t.rawRank : i)) * 8;
+      if (t.musicVideoType === "MUSIC_VIDEO_TYPE_ATV") score += 120;
+      if (hasStudioAlbum) score += 280;
+      if (isSeedArtist) score += 160;
+      if (freq >= 2) score += 140;
+      if (t.score > 0) score += Math.min(150, Math.round(t.score));
+      return { track: t, score, isSeedArtist };
+    }).sort((a, b) => b.score - a.score);
+
     let seedArtistCount = 0;
-
     const topHitsPool = [];
-    const secondaryPool = [];
+    const midHitsPool = [];
+    const deepPool = [];
 
-    for (let i = 0; i < validTracks.length; i++) {
-      const track = validTracks[i];
-      const artistLower = (track.artist || "").toLowerCase().trim();
-      const isSeedArtist = normalizedSeedArtist && (artistLower.includes(normalizedSeedArtist) || normalizedSeedArtist.includes(artistLower));
-
-      if (isSeedArtist) {
-        if (seedArtistCount < 2 && i < 25) {
+    for (const entry of scored) {
+      if (entry.isSeedArtist) {
+        if (seedArtistCount < 2 && topHitsPool.length < 12) {
           seedArtistCount++;
-          topHitsPool.push(track);
+          topHitsPool.push(entry.track);
+        } else if (midHitsPool.length < 14) {
+          midHitsPool.push(entry.track);
         } else {
-          secondaryPool.push(track);
+          deepPool.push(entry.track);
         }
+      } else if (topHitsPool.length < 10) {
+        topHitsPool.push(entry.track);
+      } else if (midHitsPool.length < 14) {
+        midHitsPool.push(entry.track);
       } else {
-        if (topHitsPool.length < 20) {
-          topHitsPool.push(track);
-        } else {
-          secondaryPool.push(track);
-        }
+        deepPool.push(entry.track);
       }
     }
 
-    // 2. Dynamically randomize/shuffle top hits pool so every single play produces a completely fresh mix
-    const shuffledTopPool = shuffleArray(topHitsPool);
-    const shuffledSecondary = shuffleArray(secondaryPool);
+    // Windowed shuffle preserves recognizable hits at the front while ensuring fresh mixes on replay
+    const shuffledTop = shuffleArray(topHitsPool);
+    const shuffledMid = shuffleArray(midHitsPool);
+    const shuffledDeep = shuffleArray(deepPool);
 
-    // 3. Interleave artists to guarantee variety (no 2 consecutive tracks from the same artist)
     function interleave(tracks, initialArtist) {
       const result = [];
       const pool = [...tracks];
@@ -851,11 +876,13 @@
       return result;
     }
 
-    const primaryCurated = interleave(shuffledTopPool, seedArtist);
-    const lastArtist = primaryCurated.length > 0 ? primaryCurated[primaryCurated.length - 1].artist : seedArtist;
-    const secondaryCurated = interleave(shuffledSecondary, lastArtist);
+    const primaryCurated = interleave(shuffledTop, seedArtist);
+    const afterPrimary = primaryCurated.length > 0 ? primaryCurated[primaryCurated.length - 1].artist : seedArtist;
+    const midCurated = interleave(shuffledMid, afterPrimary);
+    const afterMid = midCurated.length > 0 ? midCurated[midCurated.length - 1].artist : afterPrimary;
+    const deepCurated = interleave(shuffledDeep, afterMid);
 
-    return [...primaryCurated, ...secondaryCurated];
+    return [...primaryCurated, ...midCurated, ...deepCurated];
   }
 
   function parseRadioPage(responseJson) {
@@ -901,13 +928,11 @@
           seenIds.add(videoId);
 
           const title = item.title?.runs?.[0]?.text || "Lagu";
-          let artist = "Artis YouTube";
-          let album = "Single";
           const subRuns = item.longBylineText?.runs || item.shortBylineText?.runs || [];
-          const texts = subRuns.map(r => r.text).filter(t => t !== " • " && t.trim().length > 0);
-          const filtered = texts.filter(t => !badges.has(t));
-          if (filtered.length > 0) artist = filtered[0];
-          if (filtered.length > 1) album = filtered[1];
+          const parsedMeta = parseCol1Runs(subRuns);
+          const artist = parsedMeta.artist;
+          const mpreRun = subRuns.find(r => r?.navigationEndpoint?.browseEndpoint?.browseId?.startsWith("MPRE"));
+          const album = (mpreRun?.text || parsedMeta.album || "Single").trim();
 
           let art = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
           const thumbs = item.thumbnail?.thumbnails;
@@ -988,11 +1013,157 @@
     return parseRadioPage(responseJson).tracks;
   }
 
-  async function playTrackWithRadio(track) {
+  const THREE_DOTS_SVG = `<svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>`;
+
+  function playTrackNext(track) {
+    if (!track) return;
+    const vid = track.videoId || track.id;
+    if (!state.queue || state.queue.length === 0 || state.currentTrackIndex < 0) {
+      playTrackWithRadio(track, state.radioMode || "spectro_smart");
+      return;
+    }
+    const existingIdx = state.queue.findIndex(t => (t.videoId || t.id) === vid);
+    if (existingIdx === state.currentTrackIndex) {
+      showToast(getCurrentLanguage() === "en" ? "This track is currently playing" : "Lagu ini sedang diputar");
+      return;
+    }
+    if (existingIdx !== -1) {
+      const [moved] = state.queue.splice(existingIdx, 1);
+      if (existingIdx < state.currentTrackIndex) state.currentTrackIndex--;
+      state.queue.splice(state.currentTrackIndex + 1, 0, moved);
+    } else {
+      state.queue.splice(state.currentTrackIndex + 1, 0, track);
+    }
+    renderQueueList();
+    showToast(getCurrentLanguage() === "en" ? "Playing next" : "Akan diputar berikutnya");
+  }
+
+  function addTrackToQueue(track) {
+    if (!track) return;
+    const vid = track.videoId || track.id;
+    if (!state.queue || state.queue.length === 0 || state.currentTrackIndex < 0) {
+      playTrackWithRadio(track, state.radioMode || "spectro_smart");
+      return;
+    }
+    const existingIdx = state.queue.findIndex(t => (t.videoId || t.id) === vid);
+    if (existingIdx === state.currentTrackIndex) {
+      showToast(getCurrentLanguage() === "en" ? "This track is currently playing" : "Lagu ini sedang diputar");
+      return;
+    }
+    if (existingIdx !== -1) {
+      const [moved] = state.queue.splice(existingIdx, 1);
+      if (existingIdx < state.currentTrackIndex) state.currentTrackIndex--;
+      state.queue.push(moved);
+    } else {
+      state.queue.push(track);
+    }
+    renderQueueList();
+    showToast(getCurrentLanguage() === "en" ? "Added to queue" : "Ditambahkan ke antrean");
+  }
+
+  function closeTrackContextMenu() {
+    const existing = document.getElementById("spectro-track-menu");
+    if (existing) existing.classList.add("hidden");
+  }
+
+  function openTrackContextMenu(track, anchorEl) {
+    if (!track) return;
+    const lang = getCurrentLanguage();
+    const isEn = lang === "en";
+    let menu = document.getElementById("spectro-track-menu");
+    if (!menu) {
+      menu = document.createElement("div");
+      menu.id = "spectro-track-menu";
+      menu.className = "spectro-track-menu hidden";
+      document.body.appendChild(menu);
+      document.addEventListener("click", (ev) => {
+        if (!menu.classList.contains("hidden") && !menu.contains(ev.target)) {
+          closeTrackContextMenu();
+        }
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") closeTrackContextMenu();
+      });
+    }
+
+    const vid = track.videoId || track.id;
+    const art = track.art || (vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : "logo.png");
+    menu.innerHTML = `
+      <div class="spectro-track-menu-head">
+        <img src="${art}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='logo.png';" alt="">
+        <div class="spectro-track-menu-meta">
+          <div class="spectro-track-menu-title">${escapeHtml(cleanDisplayTitle(track.title))}</div>
+          <div class="spectro-track-menu-artist">${escapeHtml(track.artist || "Artis YouTube")}</div>
+        </div>
+      </div>
+      <button class="spectro-track-menu-item highlight" data-menu-action="ytm_mix">
+        <svg viewBox="0 0 24 24"><path d="M7.76 16.24C6.67 15.16 6 13.66 6 12s.67-3.16 1.76-4.24l1.42 1.42C8.45 9.9 8 10.9 8 12c0 1.1.45 2.1 1.17 2.83l-1.41 1.41zm8.48 0l-1.42-1.42C15.55 14.1 16 13.1 16 12c0-1.1-.45-2.1-1.17-2.83l1.42-1.42C17.33 8.84 18 10.34 18 12s-.67 3.16-1.76 4.24zM12 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm8 2c0 2.21-.9 4.21-2.35 5.65l1.42 1.42C20.88 17.26 22 14.76 22 12s-1.12-5.26-2.93-7.07l-1.42 1.42C19.1 7.79 20 9.79 20 12zM6.35 6.35L4.93 4.93C3.12 6.74 2 9.24 2 12s1.12 5.26 2.93 7.07l1.42-1.42C4.9 16.21 4 14.21 4 12s.9-4.21 2.35-5.65z"/></svg>
+        <div class="spectro-track-menu-item-text">
+          <span class="spectro-track-menu-label">${isEn ? "Start YouTube Music Mix / Radio" : "Mulai Mix / Radio YouTube Music"}</span>
+          <span class="spectro-track-menu-sub">${isEn ? "Original mix queue from YouTube Music" : "Antrean mix asli dari YouTube Music"}</span>
+        </div>
+      </button>
+      <button class="spectro-track-menu-item highlight" data-menu-action="spectro_smart">
+        <svg viewBox="0 0 24 24"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>
+        <div class="spectro-track-menu-item-text">
+          <span class="spectro-track-menu-label">${isEn ? "Play with Spectro Smart Queue" : "Putar Antrean Algoritma Spectro"}</span>
+          <span class="spectro-track-menu-sub">${isEn ? "Curated popular & familiar hits" : "Antrean lagu populer terkurasi & familier"}</span>
+        </div>
+      </button>
+      <div class="spectro-track-menu-divider"></div>
+      <button class="spectro-track-menu-item" data-menu-action="play_next">
+        <svg viewBox="0 0 24 24"><path d="M19 9H2v2h17V9zm0-4H2v2h17V5zM2 15h13v-2H2v2zm15-2v6l5-3-5-3z"/></svg>
+        <div class="spectro-track-menu-item-text">
+          <span class="spectro-track-menu-label">${isEn ? "Play next" : "Putar berikutnya"}</span>
+        </div>
+      </button>
+      <button class="spectro-track-menu-item" data-menu-action="add_queue">
+        <svg viewBox="0 0 24 24"><path d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM3 16h7v-2H3v2z"/></svg>
+        <div class="spectro-track-menu-item-text">
+          <span class="spectro-track-menu-label">${isEn ? "Add to queue" : "Tambahkan ke antrean"}</span>
+        </div>
+      </button>
+      <button class="spectro-track-menu-item" data-menu-action="save_playlist">
+        <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+        <div class="spectro-track-menu-item-text">
+          <span class="spectro-track-menu-label">${isEn ? "Save to playlist" : "Simpan ke playlist"}</span>
+        </div>
+      </button>
+    `;
+
+    menu.classList.remove("hidden");
+    const rect = anchorEl ? anchorEl.getBoundingClientRect() : { right: window.innerWidth / 2, bottom: window.innerHeight / 2, top: window.innerHeight / 2, left: window.innerWidth / 2 };
+    const menuRect = menu.getBoundingClientRect();
+    let left = rect.right - menuRect.width;
+    let top = rect.bottom + 6;
+    if (left < 12) left = Math.min(rect.left, window.innerWidth - menuRect.width - 12);
+    if (left + menuRect.width > window.innerWidth - 12) left = window.innerWidth - menuRect.width - 12;
+    if (top + menuRect.height > window.innerHeight - 90) {
+      top = Math.max(12, rect.top - menuRect.height - 6);
+    }
+    menu.style.left = `${Math.max(12, left)}px`;
+    menu.style.top = `${Math.max(12, top)}px`;
+
+    menu.querySelectorAll("[data-menu-action]").forEach(btn => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const action = btn.getAttribute("data-menu-action");
+        closeTrackContextMenu();
+        if (action === "ytm_mix") playTrackWithRadio(track, "ytm_mix");
+        else if (action === "spectro_smart") playTrackWithRadio(track, "spectro_smart");
+        else if (action === "play_next") playTrackNext(track);
+        else if (action === "add_queue") addTrackToQueue(track);
+        else if (action === "save_playlist") openSaveToPlaylistModal(track);
+      });
+    });
+  }
+
+  async function playTrackWithRadio(track, mode = "spectro_smart") {
     if (!track) return;
     
     // YouTube Music Zero-Stale-Queue Guarantee:
     // ALWAYS start fresh with the selected track - old queues/history are completely wiped!
+    state.radioMode = mode === "ytm_mix" ? "ytm_mix" : "spectro_smart";
     state.queue = [track];
     state.currentTrackIndex = 0;
     state.radioContinuation = null;
@@ -1001,15 +1172,18 @@
 
     // Show loading indicator in queue list while fetching radio tracks
     if (queueList) {
+      const loadingLabel = state.radioMode === "ytm_mix"
+        ? (getCurrentLanguage() === "en" ? "Loading YouTube Music Mix / Radio..." : "Memuat Mix / Radio YouTube Music...")
+        : (getCurrentLanguage() === "en" ? "Curating Spectro Smart Queue..." : "Menyiapkan antrean algoritma Spectro...");
       queueList.innerHTML = `
         <div style="padding: 30px 16px; text-align: center; color: var(--text-secondary);">
           <svg style="width: 24px; height: 24px; animation: spin 1s linear infinite; margin-bottom: 8px;" viewBox="0 0 24 24"><path fill="currentColor" d="M12 4V2A10 10 0 0 0 2 12h2a8 8 0 0 1 8-8z"/></svg>
-          <div style="font-size: 0.85rem; font-weight: 500;">Menyiapkan rekomendasi lagu terbaik...</div>
+          <div style="font-size: 0.85rem; font-weight: 500;">${loadingLabel}</div>
         </div>
       `;
     }
 
-    // 2. Query YouTube Music Radio with 1-Genre & Popular Hits Algorithm
+    // 2. Query YouTube Music Radio (RDAMVM)
     const seedId = track.videoId || track.id;
     const seedTitle = track.title;
 
@@ -1019,32 +1193,37 @@
         const { tracks: allRadioTracks, continuation } = parseRadioPage(rawJson);
         state.radioContinuation = continuation;
 
-        const seenKeys = new Set();
         const seenIds = new Set();
         state.queue.forEach(t => {
           const id = t.videoId || t.id;
           if (id) seenIds.add(id);
-          const k = cleanTitle(t.title);
-          if (k) seenKeys.add(k);
         });
 
-        const validRemaining = allRadioTracks.filter(t => {
-          if (!t.videoId || seenIds.has(t.videoId)) return false;
-          const k = cleanTitle(t.title);
-          if (k && seenKeys.has(k)) return false;
-          if (isDerivativeOrJunk(t.title, t.artist, seedTitle, { views: t.views, likes: t.likes, musicVideoType: t.musicVideoType })) return false;
-          seenIds.add(t.videoId);
-          if (k) seenKeys.add(k);
-          return true;
-        });
+        if (state.radioMode === "ytm_mix") {
+          const nativeRemaining = allRadioTracks.filter(t => t.videoId && !seenIds.has(t.videoId) && seenIds.add(t.videoId));
+          state.queue = [...state.queue, ...nativeRemaining];
+          renderQueueList();
+        } else {
+          const seenKeys = new Set();
+          state.queue.forEach(t => {
+            const k = cleanTitle(t.title);
+            if (k) seenKeys.add(k);
+          });
 
-        // Pengacakan Dinamis Populer Bertingkat (Tiered Popularity Dynamic Shuffle):
-        // Mengelompokkan lagu ke dalam tier popularitas teratas (superhits) dan mengacak dinamis
-        // dengan interleaving artis agar variasi selalu segar dan lagu berikutnya dijamin populer
-        const organizedRemaining = organizePopularQueue(validRemaining, track.artist);
+          const validRemaining = allRadioTracks.filter(t => {
+            if (!t.videoId || seenIds.has(t.videoId)) return false;
+            const k = cleanTitle(t.title);
+            if (k && seenKeys.has(k)) return false;
+            if (isDerivativeOrJunk(t.title, t.artist, seedTitle, { views: t.views, likes: t.likes, musicVideoType: t.musicVideoType })) return false;
+            seenIds.add(t.videoId);
+            if (k) seenKeys.add(k);
+            return true;
+          });
 
-        state.queue = [...state.queue, ...organizedRemaining];
-        renderQueueList();
+          const organizedRemaining = organizePopularQueue(validRemaining, track.artist);
+          state.queue = [...state.queue, ...organizedRemaining];
+          renderQueueList();
+        }
 
         // If initial batch has fewer than 25 tracks and continuation exists, extend dynamically right away
         if (state.queue.length - state.currentTrackIndex < 25 && state.radioContinuation) {
@@ -1058,7 +1237,7 @@
   }
 
   // YouTube Music Infinite Queue Auto-Extension:
-  // Dynamically extends the queue with more popular 1-genre hits so playback never runs dry or loops back
+  // Dynamically extends the queue so playback never runs dry or loops back
   async function extendQueueFromRadio() {
     if (state.isExtendingQueue) return;
     state.isExtendingQueue = true;
@@ -1075,22 +1254,29 @@
         state.radioContinuation = continuation;
 
         const seenIds = new Set(state.queue.map(t => t.videoId || t.id));
-        const seenKeys = new Set(state.queue.map(t => cleanTitle(t.title)).filter(Boolean));
+        if (state.radioMode === "ytm_mix") {
+          const nativeNew = newTracks.filter(t => t.videoId && !seenIds.has(t.videoId) && seenIds.add(t.videoId));
+          if (nativeNew.length > 0) {
+            state.queue = [...state.queue, ...nativeNew];
+            renderQueueList();
+          }
+        } else {
+          const seenKeys = new Set(state.queue.map(t => cleanTitle(t.title)).filter(Boolean));
+          const validNew = newTracks.filter(t => {
+            if (!t.videoId || seenIds.has(t.videoId)) return false;
+            const k = cleanTitle(t.title);
+            if (k && seenKeys.has(k)) return false;
+            if (isDerivativeOrJunk(t.title, t.artist, lastTrack.title, { views: t.views, likes: t.likes, musicVideoType: t.musicVideoType })) return false;
+            seenIds.add(t.videoId);
+            if (k) seenKeys.add(k);
+            return true;
+          });
 
-        const validNew = newTracks.filter(t => {
-          if (!t.videoId || seenIds.has(t.videoId)) return false;
-          const k = cleanTitle(t.title);
-          if (k && seenKeys.has(k)) return false;
-          if (isDerivativeOrJunk(t.title, t.artist, lastTrack.title, { views: t.views, likes: t.likes, musicVideoType: t.musicVideoType })) return false;
-          seenIds.add(t.videoId);
-          if (k) seenKeys.add(k);
-          return true;
-        });
-
-        if (validNew.length > 0) {
-          const organizedNew = organizePopularQueue(validNew, lastTrack.artist);
-          state.queue = [...state.queue, ...organizedNew];
-          renderQueueList();
+          if (validNew.length > 0) {
+            const organizedNew = organizePopularQueue(validNew, lastTrack.artist);
+            state.queue = [...state.queue, ...organizedNew];
+            renderQueueList();
+          }
         }
       }
     } catch (e) {
@@ -1398,6 +1584,9 @@
             <span class="q-title">${cleanDisplayTitle(track.title)}</span>
             <span class="q-artist">${track.artist}</span>
           </div>
+          <button class="track-more-btn queue-more-btn" data-queue-more-idx="${actualIdx}" title="Opsi Lainnya">
+            ${THREE_DOTS_SVG}
+          </button>
           <button class="queue-play-hover-btn" title="Putar Sekarang">
             <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
           </button>
@@ -1405,12 +1594,22 @@
       `;
     }).join('');
 
+    queueList.querySelectorAll("[data-queue-more-idx]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = parseInt(btn.getAttribute("data-queue-more-idx"));
+        if (!isNaN(idx) && state.queue[idx]) {
+          openTrackContextMenu(state.queue[idx], btn);
+        }
+      });
+    });
+
     queueList.querySelectorAll("[data-queue-idx]").forEach(item => {
       item.addEventListener("click", (e) => {
         e.stopPropagation();
         const idx = parseInt(item.getAttribute("data-queue-idx"));
         if (!isNaN(idx) && state.queue[idx]) {
-          playTrackWithRadio(state.queue[idx]);
+          playTrackWithRadio(state.queue[idx], state.radioMode || "spectro_smart");
         }
       });
     });
@@ -1890,7 +2089,7 @@
     const badges = new Set(["Lagu", "Song", "Video", "Single", "Album", "EP", "Artis", "Artist"]);
     const filtered = segments.filter(s => !badges.has(s));
     const artist = filtered[0] || segments[0] || "Artis YouTube";
-    const album = filtered[1] || segments[1] || "Single";
+    const album = filtered[1] || "Single";
     return { artist, album };
   }
 
@@ -1931,10 +2130,11 @@
         const card = obj.musicCardShelfRenderer;
         const videoId = card.title?.runs?.[0]?.navigationEndpoint?.watchEndpoint?.videoId ||
                         card.onTap?.watchEndpoint?.videoId ||
+                        card.buttons?.[0]?.buttonRenderer?.command?.watchEndpoint?.videoId ||
                         card.buttons?.[0]?.buttonRenderer?.navigationEndpoint?.watchEndpoint?.videoId;
         if (videoId && !seenIds.has(videoId)) {
           seenIds.add(videoId);
-          const title = card.title?.runs?.[0]?.text || "Top Result";
+          const title = (card.title?.runs || []).map(r => r.text || "").join("").trim() || "Top Result";
           const subtitleRuns = card.subtitle?.runs || [];
           const parsed = parseCol1Runs(subtitleRuns);
           const art = extractTrackThumb(card, videoId);
@@ -1946,7 +2146,7 @@
       if (obj.musicResponsiveListItemRenderer) {
         const item = obj.musicResponsiveListItemRenderer;
         const flexCols = item.flexColumns || [];
-        const title = flexCols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.[0]?.text || "Item";
+        const title = (flexCols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || []).map(r => r.text || "").join("").trim() || "Item";
 
         if (categoryId === "artists") {
           const browseId = item.navigationEndpoint?.browseEndpoint?.browseId;
@@ -1980,20 +2180,24 @@
           const videoId = item.playlistItemData?.videoId || 
                           item.navigationEndpoint?.watchEndpoint?.videoId ||
                           item.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.videoId;
+          const videoType = item.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType || "";
 
           if (videoId && !seenIds.has(videoId)) {
             seenIds.add(videoId);
             let artist = "Artis YouTube";
             let album = "Single";
+            let isEpisode = videoType === "MUSIC_VIDEO_TYPE_PODCAST_EPISODE";
             if (flexCols.length > 1) {
               const runs = flexCols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [];
+              const rawSub = runs.map(r => r.text || "").join("");
+              if (rawSub.startsWith("Episode") || rawSub.includes(" • Episode • ")) isEpisode = true;
               const parsedMeta = parseCol1Runs(runs);
               artist = parsedMeta.artist;
               album = parsedMeta.album;
             }
 
             const art = extractTrackThumb(item, videoId);
-            results.push({ type: "track", id: videoId, videoId, title, artist, album, duration: 0, art });
+            results.push({ type: "track", id: videoId, videoId, title, artist, album, duration: 0, art, isEpisode });
           }
         }
       }
@@ -2051,6 +2255,87 @@
     return results;
   }
 
+  function filterAndRankSearchResults(query, results, categoryId = "all") {
+    if (!Array.isArray(results) || results.length === 0) return results;
+
+    const normalize = (s) => (s || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+    const fillerWords = new Set(["dari", "oleh", "dan", "yang", "lagu", "musik", "by", "from", "the", "song", "music", "ft", "feat", "featuring", "official", "video", "audio", "lirik", "lyrics"]);
+    const derivativeMarkers = [
+      "cover", "karaoke", "slowed", "reverb", "sped up", "speed up", "nightcore",
+      "8d audio", "bass boosted", "tutorial", "piano cover", "guitar cover",
+      "drum cover", "vocal cover", "ai cover", "fancam", "parody", "reaction",
+      "lirik terjemahan", "terjemahan", "koplo", "jedag jedug", "backing track",
+      "fingerstyle", "synthesia", "instrumental"
+    ];
+
+    const queryNorm = normalize(query);
+    const rawTokens = queryNorm.split(" ").filter(t => t.length >= 2);
+    const filteredTokens = rawTokens.filter(t => !fillerWords.has(t));
+    const tokens = filteredTokens.length > 0 ? filteredTokens : rawTokens;
+    if (tokens.length === 0) return results;
+
+    const wantsPodcast = queryNorm.includes("podcast") || queryNorm.includes("episode");
+    const basePool = categoryId === "all" && !wantsPodcast
+      ? results.filter(r => !r.isEpisode && r.artist !== "Episode")
+      : results;
+    const workingPool = basePool.length > 0 ? basePool : results;
+
+    const isDerivative = (item) => {
+      const combined = `${item.title || ""} ${item.artist || ""} ${item.subtitle || ""}`.toLowerCase();
+      return derivativeMarkers.some(m => combined.includes(m) && !queryNorm.includes(m));
+    };
+
+    const scoreItem = (item) => {
+      const titleNorm = normalize(item.title);
+      const artistNorm = normalize(item.artist || item.subtitle || "");
+      const albumNorm = normalize(item.album || "");
+      const fullNorm = `${titleNorm} ${artistNorm} ${albumNorm}`.trim();
+
+      const titleWords = new Set(titleNorm.split(" ").filter(Boolean));
+      const artistWords = new Set(artistNorm.split(" ").filter(Boolean));
+      const fullWords = new Set(fullNorm.split(" ").filter(Boolean));
+
+      let matchedTitle = 0, matchedArtist = 0, matchedAny = 0;
+      for (const tok of tokens) {
+        const inTitle = titleWords.has(tok) || titleNorm.includes(tok);
+        const inArtist = artistWords.has(tok) || artistNorm.includes(tok);
+        const inAny = inTitle || inArtist || fullWords.has(tok) || fullNorm.includes(tok);
+        if (inTitle) matchedTitle++;
+        if (inArtist) matchedArtist++;
+        if (inAny) matchedAny++;
+      }
+
+      if (matchedAny === 0) return 0;
+
+      let score = matchedAny * 100 + matchedTitle * 80 + matchedArtist * 60;
+      if (matchedAny === tokens.length) score += 500;
+      if (titleNorm === queryNorm || `${titleNorm} ${artistNorm}`.trim() === queryNorm || `${artistNorm} ${titleNorm}`.trim() === queryNorm) {
+        score += 1000;
+      } else if (titleNorm && queryNorm.includes(titleNorm) && titleNorm.length >= 3) {
+        score += 350;
+      } else if (titleNorm.startsWith(tokens[0])) {
+        score += 150;
+      }
+
+      if (isDerivative(item)) score -= 450;
+      if (item.isTopResult && matchedAny === tokens.length && !isDerivative(item)) score += 60;
+      return Math.max(1, score);
+    };
+
+    const scored = workingPool.map((item, idx) => ({ item, score: scoreItem(item), idx }));
+    const matched = scored.filter(x => x.score > 0);
+    const hasStrongMatches = matched.some(x => x.score >= 500) || matched.length >= 2;
+
+    if (!hasStrongMatches && matched.length === 0) {
+      return workingPool;
+    }
+
+    const poolToSort = hasStrongMatches ? matched : scored;
+    return poolToSort
+      .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
+      .map(x => x.item);
+  }
+
   function extractInnerTubeTracks(response) {
     const allItems = extractInnerTubeSearchResults(response, "all");
     return allItems.filter(item => item.type === "track");
@@ -2087,6 +2372,9 @@
               <div class="card-play-overlay">
                 <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
               </div>
+              <button class="track-more-btn card-corner-more" data-recent-more-id="${t.videoId || t.id}" title="Opsi Lainnya">
+                ${THREE_DOTS_SVG}
+              </button>
             </div>
             <div class="card-title">${escapeHtml(cleanDisplayTitle(t.title))}</div>
             <div class="card-subtitle">${escapeHtml(t.artist)}</div>
@@ -2127,7 +2415,16 @@
       </div>
     `;
 
-    // Attach click listener to recently played cards
+    // Attach click listener to recently played cards & 3-dots menu
+    document.querySelectorAll("[data-recent-more-id]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const vid = btn.getAttribute("data-recent-more-id");
+        const found = recentlyPlayed.find(t => (t.videoId || t.id) === vid);
+        if (found) openTrackContextMenu(found, btn);
+      });
+    });
+
     document.querySelectorAll(".recent-track-card").forEach(card => {
       card.addEventListener("click", () => {
         const vid = card.getAttribute("data-video-id");
@@ -2238,6 +2535,9 @@
                   <div class="card-play-overlay">
                     <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                   </div>
+                  <button class="track-more-btn card-corner-more" data-fallback-more-id="${t.videoId || t.id}" title="Opsi Lainnya">
+                    ${THREE_DOTS_SVG}
+                  </button>
                 </div>
                 <div class="card-title">${escapeHtml(cleanDisplayTitle(t.title))}</div>
                 <div class="card-subtitle">${escapeHtml(t.artist)}</div>
@@ -2252,6 +2552,15 @@
         ${recommendedTracks.length > 0 ? renderSection("Rekomendasi Teratas", recommendedTracks) : ""}
       `;
     }
+
+    document.querySelectorAll("[data-fallback-more-id]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const vid = btn.getAttribute("data-fallback-more-id");
+        const found = songs.find(t => (t.videoId || t.id) === vid);
+        if (found) openTrackContextMenu(found, btn);
+      });
+    });
 
     document.querySelectorAll(".home-fallback-card").forEach(el => {
       el.addEventListener("click", () => {
@@ -2352,6 +2661,9 @@
                   <button class="card-play-btn" title="Putar">
                     <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                   </button>
+                  <button class="track-more-btn card-corner-more" data-live-more-id="${t.videoId}" title="Opsi Lainnya">
+                    ${THREE_DOTS_SVG}
+                  </button>
                 </div>
                 <div class="card-title">${cleanDisplayTitle(t.title)}</div>
                 <div class="card-subtitle">${escapeHtml(t.artist)}</div>
@@ -2422,11 +2734,23 @@
                alt="${escapeHtml(t.title)}" 
                class="quick-card-art">
           <span class="quick-card-title">${cleanDisplayTitle(t.title)}</span>
+          <button class="track-more-btn quick-more-btn" data-live-more-id="${t.videoId}" title="Opsi Lainnya">
+            ${THREE_DOTS_SVG}
+          </button>
           <button class="card-play-btn" title="Putar">
             <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
           </button>
         </div>
       `).join('');
+
+      quickPicksContainer.querySelectorAll("[data-live-more-id]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const id = btn.getAttribute("data-live-more-id");
+          const trk = trackMap.get(id);
+          if (trk) openTrackContextMenu(trk, btn);
+        });
+      });
 
       quickPicksContainer.querySelectorAll("[data-live-id]").forEach(el => {
         el.addEventListener("click", () => {
@@ -2440,6 +2764,15 @@
     // Populate Dynamic Section Grids
     if (dynamicContainer && sectionsHtml.length > 0) {
       dynamicContainer.innerHTML = sectionsHtml.join('');
+
+      dynamicContainer.querySelectorAll("[data-live-more-id]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const id = btn.getAttribute("data-live-more-id");
+          const trk = trackMap.get(id);
+          if (trk) openTrackContextMenu(trk, btn);
+        });
+      });
 
       dynamicContainer.querySelectorAll("[data-live-id]").forEach(el => {
         el.addEventListener("click", () => {
@@ -2539,7 +2872,8 @@
 
       if (rawJson) {
         const parsed = JSON.parse(rawJson);
-        const results = extractInnerTubeSearchResults(parsed, categoryId);
+        const rawResults = extractInnerTubeSearchResults(parsed, categoryId);
+        const results = filterAndRankSearchResults(query, rawResults, categoryId);
         state.searchResults = results.filter(r => r.type === "track");
         renderSearchResults(query, results, categoryId);
         return;
@@ -2658,6 +2992,9 @@
               <div style="font-size: 1.4rem; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${cleanDisplayTitle(topResult.title)}</div>
               <div style="font-size: 0.9rem; color: var(--text-secondary); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(topResult.artist || 'Artis YouTube')} • ${escapeHtml(topResult.album || 'Single')}</div>
             </div>
+            <button class="track-more-btn" id="top-result-more-btn" title="Opsi Lainnya" style="width: 38px; height: 38px;">
+              ${THREE_DOTS_SVG}
+            </button>
             <button class="playlist-play-all-btn" title="Putar Sekarang" style="width: 44px; height: 44px; flex-shrink: 0;">
               <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
             </button>
@@ -2699,6 +3036,9 @@
                   </td>
                   <td>${escapeHtml(t.album || 'Single')}</td>
                   <td style="text-align: right; white-space: nowrap;">
+                    <button class="track-more-btn" data-search-more-idx="${i}" title="Opsi Lainnya" style="margin-right: 4px;">
+                      ${THREE_DOTS_SVG}
+                    </button>
                     <button class="btn-row-add-pl" data-search-row-pl-idx="${i}" style="background:none; border:none; color:var(--text-secondary); cursor:pointer; padding:6px; margin-right:4px;" title="Simpan ke Playlist">
                       <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM3 16h7v-2H3v2z"/></svg>
                     </button>
@@ -2761,6 +3101,21 @@
       if (topCard && tracks.length > 0) {
         topCard.addEventListener("click", () => playTrackWithRadio(tracks[0]));
       }
+      const topMoreBtn = document.getElementById("top-result-more-btn");
+      if (topMoreBtn && tracks.length > 0) {
+        topMoreBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openTrackContextMenu(tracks[0], topMoreBtn);
+        });
+      }
+
+      pageContent.querySelectorAll("[data-search-more-idx]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const idx = parseInt(btn.getAttribute("data-search-more-idx"));
+          if (tracks[idx]) openTrackContextMenu(tracks[idx], btn);
+        });
+      });
 
       pageContent.querySelectorAll("[data-search-row-pl-idx]").forEach(btn => {
         btn.addEventListener("click", (e) => {
@@ -2917,6 +3272,9 @@
               </td>
               <td>${escapeHtml(t.album || 'Spectro Music')}</td>
               <td style="text-align: right; white-space: nowrap;">
+                <button class="track-more-btn" data-pl-more-idx="${i}" title="Opsi Lainnya" style="margin-right: 4px;">
+                  ${THREE_DOTS_SVG}
+                </button>
                 <button class="btn-pl-row-add" data-pl-row-idx="${i}" style="background:none; border:none; color:var(--text-secondary); cursor:pointer; padding:6px; margin-right:4px;" title="Simpan ke Playlist">
                   <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM3 16h7v-2H3v2z"/></svg>
                 </button>
@@ -2929,6 +3287,14 @@
         </tbody>
       </table>
     `;
+
+    container.querySelectorAll("[data-pl-more-idx]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = parseInt(btn.getAttribute("data-pl-more-idx"));
+        if (tracks[idx]) openTrackContextMenu(tracks[idx], btn);
+      });
+    });
 
     container.querySelectorAll("[data-pl-row-idx]").forEach(btn => {
       btn.addEventListener("click", (e) => {
@@ -4576,7 +4942,7 @@
     }
   }
 
-  const APP_VERSION = "1.0.7";
+  const APP_VERSION = "1.0.8";
   function checkVersionMigration() {
     try {
       const storedVer = localStorage.getItem("spectro_version");

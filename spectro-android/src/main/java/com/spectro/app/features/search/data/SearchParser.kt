@@ -1,4 +1,4 @@
-﻿package com.spectro.app.features.search.data
+package com.spectro.app.features.search.data
 
 // JSON helpers of the YouTube Music answers
 import com.spectro.app.core.innertube.arrayAt
@@ -97,13 +97,13 @@ object SearchParser {
         val browse = tap?.objectAt("browseEndpoint")
 
         return build(
-            title = card.stringAt("title", "runs", 0, "text") ?: return null,
+            title = card.arrayAt("title", "runs").objects().joinToString("") { it.optString("text") }.takeIf { it.isNotBlank() } ?: return null,
             cover = HomeParser.coverOf(card.objectAt("thumbnail")),
             pageType = browse?.let(HomeParser::pageTypeOf),
             browseId = browse?.stringAt("browseId"),
             videoId = play?.stringAt("videoId"),
             videoType = play?.stringAt("watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType"),
-            groups = HomeParser.groupsOf(card.arrayAt("subtitle", "runs").objects()).drop(1),
+            groups = HomeParser.groupsOf(card.arrayAt("subtitle", "runs").objects()).let { groups -> if (groups.firstOrNull().isTypeWord()) groups.drop(1) else groups },
             isExplicit = false,
             playlistId = null
         )
@@ -121,7 +121,7 @@ object SearchParser {
         if (ContentPrefs.hideExplicit && HomeParser.hasExplicitBadge(row.arrayAt("badges"))) return null
 
         return build(
-            title = first?.stringAt("runs", 0, "text") ?: return null,
+            title = first?.arrayAt("runs")?.objects()?.joinToString("") { it.optString("text") }?.takeIf { it.isNotBlank() } ?: return null,
             cover = HomeParser.coverOf(row.objectAt("thumbnail")),
             pageType = browse?.let(HomeParser::pageTypeOf),
             browseId = browse?.stringAt("browseId"),

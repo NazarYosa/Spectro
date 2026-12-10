@@ -79,12 +79,13 @@ fun interface ControlGate {
 // Repeat modes, in the order a tap goes through them
 enum class RepeatMode { Off, All, One }
 
-// The radio that feeds the queue, with the page to ask next
+// The radio that feeds the queue, with the page to ask next and the mode selected by the user
 private data class RadioState(
     val appContext: Context,
     val videoId: String,
     val playlistId: String,
-    val continuation: String?
+    val continuation: String?,
+    val mode: RadioMode = RadioMode.SpectroSmart
 )
 
 // Songs left after the current one when the next page of the radio is asked
@@ -178,8 +179,8 @@ object PlayerConnection {
         withController(context) {}
     }
 
-    // Replaces what is playing with this track and starts it, then fills the queue with its radio
-    fun play(context: Context, track: PlayableTrack) {
+    // Replaces what is playing with this track and starts it, then fills the queue with its radio in the requested mode
+    fun play(context: Context, track: PlayableTrack, mode: RadioMode = RadioMode.SpectroSmart) {
         if (isTaken(ControlAction.PlayTrack(track))) return
         val appContext = context.applicationContext
         withController(context) { player ->
@@ -190,11 +191,11 @@ object PlayerConnection {
             radio = null
             radioJob?.cancel()
             radioJob = scope.launch {
-                RadioQueue.start(appContext, track.id).onSuccess { page ->
+                RadioQueue.start(appContext, track.id, mode).onSuccess { page ->
                     // Another song may have been chosen while the radio was on its way
                     if (controller?.currentMediaItem?.mediaId != track.id) return@onSuccess
                     player.addMediaItems(page.tracks.filter { it.id != track.id }.distinctBy { it.id }.map { it.toMediaItem(context) })
-                    radio = RadioState(appContext, track.id, page.playlistId, page.continuation)
+                    radio = RadioState(appContext, track.id, page.playlistId, page.continuation, mode)
                 }
 
                 // The filters of videos and of explicit songs can leave a page almost empty, so the next pages are asked until the queue has enough songs
@@ -335,8 +336,8 @@ object PlayerConnection {
         val continuation = state.continuation
         val seed = if (continuation == null) lastSong(state.videoId) else null
         val result = when {
-            continuation != null -> RadioQueue.more(state.appContext, state.videoId, state.playlistId, continuation)
-            seed != null -> RadioQueue.start(state.appContext, seed)
+            continuation != null -> RadioQueue.more(state.appContext, state.videoId, state.playlistId, continuation, state.mode)
+            seed != null -> RadioQueue.start(state.appContext, seed, state.mode)
             else -> null
         }
         if (result == null) radio = null
@@ -350,12 +351,12 @@ object PlayerConnection {
             radio = when {
                 seed != null && fresh.isEmpty() -> {
                     val nextSeed = lastSong("")
-                    if (nextSeed != null) RadioState(state.appContext, nextSeed, page.playlistId, null) else null
+                    if (nextSeed != null) RadioState(state.appContext, nextSeed, page.playlistId, null, state.mode) else null
                 }
-                seed != null -> RadioState(state.appContext, seed, page.playlistId, page.continuation)
+                seed != null -> RadioState(state.appContext, seed, page.playlistId, page.continuation, state.mode)
                 fresh.isEmpty() -> {
                     val nextSeed = lastSong("")
-                    if (nextSeed != null) RadioState(state.appContext, nextSeed, page.playlistId, null) else state.copy(continuation = null)
+                    if (nextSeed != null) RadioState(state.appContext, nextSeed, page.playlistId, null, state.mode) else state.copy(continuation = null)
                 }
                 else -> state.copy(continuation = page.continuation)
             }
@@ -387,15 +388,16 @@ object PlayerConnection {
         }
 
         val ctx = appContext ?: return
+        val activeMode = radio?.mode ?: RadioMode.SpectroSmart
         radio = null
         radioJob?.cancel()
         radioJob = scope.launch {
-            RadioQueue.start(ctx, track.id).onSuccess { page ->
+            RadioQueue.start(ctx, track.id, activeMode).onSuccess { page ->
                 if (controller?.currentMediaItem?.mediaId != track.id) return@onSuccess
                 val known = (0 until player.mediaItemCount).mapTo(HashSet()) { player.getMediaItemAt(it).mediaId }
                 val fresh = page.tracks.filter { !known.contains(it.id) && it.id != track.id }.distinctBy { it.id }
                 player.addMediaItems(fresh.map { it.toMediaItem(ctx) })
-                radio = RadioState(ctx, track.id, page.playlistId, page.continuation)
+                radio = RadioState(ctx, track.id, page.playlistId, page.continuation, activeMode)
             }
 
             var pages = 0
