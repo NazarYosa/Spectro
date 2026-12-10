@@ -28,6 +28,7 @@ import com.spectro.app.core.innertube.objects
 import com.spectro.app.core.innertube.stringAt
 import com.spectro.app.features.auth.data.Entry
 import com.spectro.app.features.auth.data.EntryStore
+import com.spectro.app.core.history.PlayHistory
 
 // Prefix of the endless radio YouTube Music builds from a song
 internal const val RadioPrefix = "RDAMVM"
@@ -130,9 +131,14 @@ private fun isDerivativeOrJunk(candidate: CandidateTrack, seedTitle: String?): B
     return false
 }
 
-// Scores and tiers candidates so established, recognizable studio hits stay in the top Up Next slots
-// instead of letting obscure single uploads jump to the front via blind full-pool shuffling.
-private fun organizePopularQueue(candidates: List<CandidateTrack>, seedArtist: String?): List<PlayableTrack> {
+// Scores and tiers candidates so established, recognizable studio hits and familiar artists stay in the top Up Next slots
+// while rotating recently-queued tracks so every play produces a fresh, different sequence.
+private fun organizePopularQueue(
+    candidates: List<CandidateTrack>,
+    seedArtist: String?,
+    familiarArtists: Set<String> = emptySet(),
+    recentIds: Set<String> = emptySet()
+): List<PlayableTrack> {
     if (candidates.size <= 1) return candidates.map { it.track }
 
     val normalizedSeedArtist = (seedArtist ?: "").lowercase().trim()
@@ -150,6 +156,8 @@ private fun organizePopularQueue(candidates: List<CandidateTrack>, seedArtist: S
 
         val isSeedArtist = normalizedSeedArtist.isNotEmpty() &&
             (artistLower.contains(normalizedSeedArtist) || normalizedSeedArtist.contains(artistLower))
+        val isFamiliarArtist = familiarArtists.isNotEmpty() &&
+            familiarArtists.any { fam -> fam.length >= 2 && (artistLower.contains(fam) || fam.contains(primaryArtist)) }
         val hasStudioAlbum = albumLower.isNotEmpty() && albumLower != "single" && albumLower != titleLower
         val freq = artistFrequency[primaryArtist] ?: 1
 
@@ -157,18 +165,30 @@ private fun organizePopularQueue(candidates: List<CandidateTrack>, seedArtist: S
         if (c.isOfficialAudio) score += 120
         if (hasStudioAlbum) score += 280
         if (isSeedArtist) score += 160
-        if (freq >= 2) score += 140
+        if (isFamiliarArtist) score += 360
+        if (freq >= 2) score += 160
+        if (!hasStudioAlbum && !isSeedArtist && !isFamiliarArtist && freq == 1) score -= 180
+        if (c.track.id in recentIds) score -= 260
         if (c.track.artworkUrl != null) score += 20
 
         Triple(c, score, isSeedArtist)
     }.sortedByDescending { it.second }
 
     var seedArtistCount = 0
+    val artistTotalCount = mutableMapOf<String, Int>()
     val topHitsPool = mutableListOf<PlayableTrack>()
     val midHitsPool = mutableListOf<PlayableTrack>()
     val deepPool = mutableListOf<PlayableTrack>()
 
     for ((c, _, isSeedArtist) in scored) {
+        val primary = (c.track.artist ?: "").lowercase().split(",", "&", "feat.", "ft.").firstOrNull()?.trim().orEmpty()
+        val count = artistTotalCount[primary] ?: 0
+        if (primary.isNotEmpty() && count >= 3) {
+            deepPool.add(c.track)
+            continue
+        }
+        if (primary.isNotEmpty()) artistTotalCount[primary] = count + 1
+
         if (isSeedArtist) {
             if (seedArtistCount < 2 && topHitsPool.size < 12) {
                 seedArtistCount++
@@ -221,6 +241,44 @@ private fun organizePopularQueue(candidates: List<CandidateTrack>, seedArtist: S
 
 // The radio of a song, the queue YouTube Music plays after it, adapted from Metrolist (GPL-3.0)
 internal object RadioQueue {
+    // Rolling in-memory history of recently queued track IDs so replaying the same song always yields a fresh queue
+    private val recentMixHistory = ArrayDeque<String>()
+    private val recentSmartHistory = ArrayDeque<String>()
+    private const val RecentHistoryCap = 120
+    private const val MixWindowSize = 6
+
+    private fun snapshot(history: ArrayDeque<String>): Set<String> = synchronized(history) { history.toSet() }
+
+    private fun remember(history: ArrayDeque<String>, tracks: List<PlayableTrack>) {
+        synchronized(history) {
+            for (t in tracks.take(20)) {
+                history.remove(t.id)
+                history.addLast(t.id)
+                while (history.size > RecentHistoryCap) history.removeFirst()
+            }
+        }
+    }
+
+    private suspend fun familiarArtistsOf(context: Context): Set<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val top = PlayHistory.topArtistTexts(context, 40)
+            val followed = PlayHistory.followedArtistNames(context)
+            (top + followed)
+                .flatMap { it.split(",", "&", "feat.", "ft.") }
+                .map { it.trim().lowercase() }
+                .filter { it.length >= 2 }
+                .toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    // Shuffles YouTube Music's native mix in small local windows and rotates recently-heard tracks so every play feels fresh
+    private fun freshNativeMix(tracks: List<PlayableTrack>, recentIds: Set<String>): List<PlayableTrack> {
+        val (fresh, seen) = tracks.partition { it.id !in recentIds }
+        val shuffledFresh = fresh.chunked(MixWindowSize).flatMap { it.shuffled() }
+        val shuffledSeen = seen.chunked(MixWindowSize).flatMap { it.shuffled() }
+        return shuffledFresh + shuffledSeen
+    }
+
     // First page of the radio of a song, which starts with the song itself
     // YouTube sometimes answers with a radio that has only the song itself, or fails, so it is asked again a few times, as Metrolist (GPL-3.0) does
     suspend fun start(context: Context, videoId: String, mode: RadioMode = RadioMode.SpectroSmart): Result<RadioPage> {
@@ -230,24 +288,24 @@ internal object RadioQueue {
             delay(RadioRetryMillis)
             result = page(context, videoId, RadioPrefix + videoId, continuation = null)
         }
+        val familiarArtists = if (mode == RadioMode.SpectroSmart) familiarArtistsOf(context) else emptySet()
         return result.map { originalPage ->
             val allCandidates = originalPage.candidates
             val currentCandidate = allCandidates.firstOrNull { it.track.id == videoId } ?: allCandidates.firstOrNull()
             val currentTrack = currentCandidate?.track
 
             if (mode == RadioMode.YouTubeMusicMix) {
-                // Native YouTube Music Mix/Radio: preserve YouTube Music's own curated sequence
+                // Native YouTube Music Mix/Radio with staggered window freshness & anti-repeat rotation
                 val seenIds = mutableSetOf<String>()
+                if (currentTrack != null) seenIds.add(currentTrack.id)
+                val remaining = allCandidates.map { it.track }.filter { seenIds.add(it.id) }
+                val freshRemaining = freshNativeMix(remaining, snapshot(recentMixHistory))
+                remember(recentMixHistory, freshRemaining)
+
                 val nativeQueue = mutableListOf<PlayableTrack>()
-                if (currentTrack != null) {
-                    seenIds.add(currentTrack.id)
-                    nativeQueue.add(currentTrack)
-                }
-                for (c in allCandidates) {
-                    if (seenIds.add(c.track.id)) {
-                        nativeQueue.add(c.track)
-                    }
-                }
+                if (currentTrack != null) nativeQueue.add(currentTrack)
+                nativeQueue.addAll(freshRemaining)
+
                 return@map RadioPage(
                     tracks = nativeQueue,
                     playlistId = originalPage.playlistId,
@@ -275,7 +333,13 @@ internal object RadioQueue {
                     true
                 }
 
-            val organizedRemaining = organizePopularQueue(validRemaining, currentTrack?.artist)
+            val organizedRemaining = organizePopularQueue(
+                candidates = validRemaining,
+                seedArtist = currentTrack?.artist,
+                familiarArtists = familiarArtists,
+                recentIds = snapshot(recentSmartHistory)
+            )
+            remember(recentSmartHistory, organizedRemaining)
 
             val curatedQueue = mutableListOf<PlayableTrack>()
             if (currentTrack != null) {
@@ -305,10 +369,13 @@ internal object RadioQueue {
             delay(RadioRetryMillis)
             result = page(context, videoId, playlistId, continuation)
         }
+        val familiarArtists = if (mode == RadioMode.SpectroSmart) familiarArtistsOf(context) else emptySet()
         return result.map { nextPage ->
             if (mode == RadioMode.YouTubeMusicMix) {
+                val fresh = freshNativeMix(nextPage.candidates.map { it.track }.distinctBy { it.id }, snapshot(recentMixHistory))
+                remember(recentMixHistory, fresh)
                 return@map RadioPage(
-                    tracks = nextPage.candidates.map { it.track }.distinctBy { it.id },
+                    tracks = fresh,
                     playlistId = nextPage.playlistId,
                     continuation = nextPage.continuation
                 )
@@ -322,7 +389,13 @@ internal object RadioQueue {
                 if (key.isNotEmpty()) seenKeys.add(key)
                 true
             }
-            val organized = organizePopularQueue(filtered, null)
+            val organized = organizePopularQueue(
+                candidates = filtered,
+                seedArtist = null,
+                familiarArtists = familiarArtists,
+                recentIds = snapshot(recentSmartHistory)
+            )
+            remember(recentSmartHistory, organized)
             RadioPage(
                 tracks = organized,
                 playlistId = nextPage.playlistId,

@@ -96,7 +96,7 @@
       settings_btn_clear: "Bersihkan",
       settings_group_about: "Tentang Aplikasi",
       settings_about_app: "Spectro Music Player for Windows",
-      settings_about_version: "Versi 1.0.8 (Official Release)",
+      settings_about_version: "Versi 1.0.9 (Official Release)",
       settings_about_license: "Lisensi Bebas GPL-3.0",
       eq_title: "Pengatur Nada (Equalizer)",
       eq_preset: "Pilihan Suara",
@@ -167,7 +167,7 @@
       settings_btn_clear: "Clear Now",
       settings_group_about: "About Spectro",
       settings_about_app: "Spectro Music Player for Windows",
-      settings_about_version: "Version 1.0.8 (Official Release)",
+      settings_about_version: "Version 1.0.9 (Official Release)",
       settings_about_license: "Free & Open Source GPL-3.0",
       eq_title: "Equalizer & Tone",
       eq_preset: "Sound Preset",
@@ -799,9 +799,61 @@
     return false;
   }
 
-  function organizePopularQueue(validTracks, seedArtist) {
+  const recentMixHistory = [];
+  const recentSmartHistory = [];
+  const RECENT_HISTORY_CAP = 120;
+  const MIX_WINDOW_SIZE = 6;
+
+  function rememberQueueHistory(historyArr, tracks) {
+    for (const t of (tracks || []).slice(0, 20)) {
+      const id = t.videoId || t.id;
+      if (!id) continue;
+      const idx = historyArr.indexOf(id);
+      if (idx !== -1) historyArr.splice(idx, 1);
+      historyArr.push(id);
+      while (historyArr.length > RECENT_HISTORY_CAP) historyArr.shift();
+    }
+  }
+
+  function getFamiliarArtistsSet() {
+    const fam = new Set();
+    try {
+      const recent = getRecentlyPlayed();
+      const liked = Array.isArray(state.likedTracks) ? state.likedTracks : [];
+      for (const item of [...recent, ...liked]) {
+        const raw = (item?.artist || "").toLowerCase();
+        for (const part of raw.split(/,|&|feat\.|ft\./)) {
+          const clean = part.trim();
+          if (clean.length >= 2) fam.add(clean);
+        }
+      }
+    } catch (_) {}
+    return fam;
+  }
+
+  function freshNativeMix(tracks, recentSet) {
+    const fresh = [];
+    const seen = [];
+    for (const t of tracks) {
+      const id = t.videoId || t.id;
+      if (recentSet.has(id)) seen.push(t);
+      else fresh.push(t);
+    }
+    const chunkShuffle = (arr) => {
+      const out = [];
+      for (let i = 0; i < arr.length; i += MIX_WINDOW_SIZE) {
+        out.push(...shuffleArray(arr.slice(i, i + MIX_WINDOW_SIZE)));
+      }
+      return out;
+    };
+    return [...chunkShuffle(fresh), ...chunkShuffle(seen)];
+  }
+
+  function organizePopularQueue(validTracks, seedArtist, familiarArtists = null, recentSet = null) {
     if (!validTracks || validTracks.length <= 1) return validTracks;
 
+    const famSet = familiarArtists || getFamiliarArtistsSet();
+    const recSet = recentSet || new Set(recentSmartHistory);
     const normalizedSeedArtist = (seedArtist || "").toLowerCase().trim();
     const artistFrequency = {};
     for (const t of validTracks) {
@@ -809,14 +861,24 @@
       if (primary) artistFrequency[primary] = (artistFrequency[primary] || 0) + 1;
     }
 
-    // Score candidates by YouTube affinity rank, official audio type, studio album signal, and artist prominence
+    // Score candidates by affinity rank, official audio, studio album signal, user taste familiarity, and freshness rotation
     const scored = validTracks.map((t, i) => {
+      const id = t.videoId || t.id;
       const titleLower = (t.title || "").toLowerCase().trim();
       const artistLower = (t.artist || "").toLowerCase().trim();
       const primaryArtist = artistLower.split(/,|&|feat\.|ft\./)[0]?.trim() || "";
       const albumLower = (t.album || "").toLowerCase().trim();
 
       const isSeedArtist = !!(normalizedSeedArtist && (artistLower.includes(normalizedSeedArtist) || normalizedSeedArtist.includes(artistLower)));
+      let isFamiliarArtist = false;
+      if (famSet.size > 0) {
+        for (const fam of famSet) {
+          if (fam.length >= 2 && (artistLower.includes(fam) || (primaryArtist && fam.includes(primaryArtist)))) {
+            isFamiliarArtist = true;
+            break;
+          }
+        }
+      }
       const hasStudioAlbum = !!(albumLower && albumLower !== "single" && albumLower !== titleLower);
       const freq = artistFrequency[primaryArtist] || 1;
 
@@ -824,17 +886,29 @@
       if (t.musicVideoType === "MUSIC_VIDEO_TYPE_ATV") score += 120;
       if (hasStudioAlbum) score += 280;
       if (isSeedArtist) score += 160;
-      if (freq >= 2) score += 140;
+      if (isFamiliarArtist) score += 360;
+      if (freq >= 2) score += 160;
+      if (!hasStudioAlbum && !isSeedArtist && !isFamiliarArtist && freq === 1) score -= 180;
+      if (recSet.has(id)) score -= 260;
       if (t.score > 0) score += Math.min(150, Math.round(t.score));
-      return { track: t, score, isSeedArtist };
+      return { track: t, score, isSeedArtist, primaryArtist };
     }).sort((a, b) => b.score - a.score);
 
     let seedArtistCount = 0;
+    const artistTotalCount = {};
     const topHitsPool = [];
     const midHitsPool = [];
     const deepPool = [];
 
     for (const entry of scored) {
+      const primary = entry.primaryArtist;
+      const count = artistTotalCount[primary] || 0;
+      if (primary && count >= 3) {
+        deepPool.push(entry.track);
+        continue;
+      }
+      if (primary) artistTotalCount[primary] = count + 1;
+
       if (entry.isSeedArtist) {
         if (seedArtistCount < 2 && topHitsPool.length < 12) {
           seedArtistCount++;
@@ -1201,7 +1275,9 @@
 
         if (state.radioMode === "ytm_mix") {
           const nativeRemaining = allRadioTracks.filter(t => t.videoId && !seenIds.has(t.videoId) && seenIds.add(t.videoId));
-          state.queue = [...state.queue, ...nativeRemaining];
+          const freshRemaining = freshNativeMix(nativeRemaining, new Set(recentMixHistory));
+          rememberQueueHistory(recentMixHistory, freshRemaining);
+          state.queue = [...state.queue, ...freshRemaining];
           renderQueueList();
         } else {
           const seenKeys = new Set();
@@ -1221,6 +1297,7 @@
           });
 
           const organizedRemaining = organizePopularQueue(validRemaining, track.artist);
+          rememberQueueHistory(recentSmartHistory, organizedRemaining);
           state.queue = [...state.queue, ...organizedRemaining];
           renderQueueList();
         }
@@ -1257,7 +1334,9 @@
         if (state.radioMode === "ytm_mix") {
           const nativeNew = newTracks.filter(t => t.videoId && !seenIds.has(t.videoId) && seenIds.add(t.videoId));
           if (nativeNew.length > 0) {
-            state.queue = [...state.queue, ...nativeNew];
+            const freshNew = freshNativeMix(nativeNew, new Set(recentMixHistory));
+            rememberQueueHistory(recentMixHistory, freshNew);
+            state.queue = [...state.queue, ...freshNew];
             renderQueueList();
           }
         } else {
@@ -1274,6 +1353,7 @@
 
           if (validNew.length > 0) {
             const organizedNew = organizePopularQueue(validNew, lastTrack.artist);
+            rememberQueueHistory(recentSmartHistory, organizedNew);
             state.queue = [...state.queue, ...organizedNew];
             renderQueueList();
           }
@@ -4942,7 +5022,7 @@
     }
   }
 
-  const APP_VERSION = "1.0.8";
+  const APP_VERSION = "1.0.9";
   function checkVersionMigration() {
     try {
       const storedVer = localStorage.getItem("spectro_version");
