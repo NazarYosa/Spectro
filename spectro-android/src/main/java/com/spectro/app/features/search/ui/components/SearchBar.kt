@@ -1,4 +1,4 @@
-﻿package com.spectro.app.features.search.ui.components
+package com.spectro.app.features.search.ui.components
 
 // Compose animation
 import androidx.compose.animation.AnimatedContent
@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 // Compose layouts and foundations
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -102,6 +103,7 @@ fun SearchBar(
             modifier = Modifier
                 .weight(1f)
                 .height(SearchDimens.FieldHeight)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(28.dp))
                 .onFocusChanged(onFocusChange),
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
             singleLine = true,
@@ -120,7 +122,7 @@ fun SearchBar(
                 placeholder = {
                     Text(text = hint ?: stringResource(R.string.search_hint), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(28.dp),
                 colors = colors,
                 contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(top = SearchDimens.FieldTextPadding, bottom = SearchDimens.FieldTextPadding),
                 trailingIcon = {

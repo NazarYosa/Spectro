@@ -1,6 +1,7 @@
-﻿package com.spectro.app.features.settings.ui.components
+package com.spectro.app.features.settings.ui.components
 
 // Compose layouts and foundations
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -44,6 +45,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 // Project resources
 import com.spectro.app.core.designsystem.components.SpectroSwitch
 import com.spectro.app.R
@@ -115,6 +117,7 @@ fun SettingsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope
     Surface(
         shape = RoundedCornerShape(SettingsDimens.CardCorner),
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(content = content)

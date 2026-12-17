@@ -1,24 +1,25 @@
-/* --- Spectro Desktop CSS (Spotify Style) --- */
+/* --- Spectro Desktop CSS (Spatial Obsidian & Prism Glass) --- */
 :root {
-  --bg-base: #000000;
-  --bg-surface: #121212;
-  --bg-card: #181818;
-  --bg-card-hover: #282828;
-  --bg-highlight: #2a2a2a;
+  --bg-base: #07080d;
+  --bg-surface: rgba(15, 18, 28, 0.76);
+  --bg-card: rgba(22, 26, 41, 0.72);
+  --bg-card-hover: rgba(34, 41, 64, 0.88);
+  --bg-highlight: rgba(45, 54, 82, 0.85);
   
-  --accent-cyan: #00e5ff;
-  --accent-pink: #ff007f;
-  --accent-purple: #7928ca;
-  --accent-green: #1ed760;
+  --accent-cyan: #22d3ee;
+  --accent-pink: #fb7185;
+  --accent-purple: #818cf8;
+  --accent-green: #10b981;
   
-  --text-primary: #ffffff;
-  --text-secondary: #b3b3b3;
-  --text-muted: #727272;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
   
   --border-subtle: rgba(255, 255, 255, 0.08);
-  --header-height: 56px;
-  --player-height: 84px;
-  --sidebar-width: 250px;
+  --border-glow: rgba(34, 211, 238, 0.28);
+  --header-height: 58px;
+  --player-height: 82px;
+  --sidebar-width: 248px;
   --right-panel-width: 320px;
 }
 
@@ -44,20 +45,35 @@ body {
   flex-direction: column;
   height: 100vh;
   width: 100vw;
+  position: relative;
+  background: radial-gradient(circle at 12% 0%, rgba(34, 211, 238, 0.08) 0%, transparent 45%),
+              radial-gradient(circle at 88% 100%, rgba(129, 140, 248, 0.09) 0%, transparent 48%),
+              var(--bg-base);
+}
+
+.ambient-mesh {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 60% 45% at 20% 10%, rgba(34, 211, 238, 0.07), transparent 70%),
+    radial-gradient(ellipse 55% 45% at 85% 85%, rgba(168, 85, 247, 0.07), transparent 70%);
 }
 
 /* Titlebar */
 .app-titlebar {
   height: var(--header-height);
-  background-color: var(--bg-base);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 16px;
-  border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
   -webkit-app-region: drag;
   user-select: none;
+  position: relative;
+  z-index: 10;
 }
 
 .app-titlebar button,
@@ -131,17 +147,20 @@ body {
 .top-search-box {
   display: flex;
   align-items: center;
-  background-color: #242424;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(16px);
   border-radius: 500px;
-  padding: 0 14px;
+  padding: 0 16px;
   height: 38px;
   flex: 1;
-  transition: background-color 0.2s, box-shadow 0.2s;
+  transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
 }
 
 .top-search-box:focus-within {
-  background-color: #2a2a2a;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--border-glow);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.12);
 }
 
 .search-icon {
@@ -200,19 +219,24 @@ body {
   flex: 1;
   overflow: hidden;
   position: relative;
-  gap: 8px;
-  padding: 8px;
+  z-index: 1;
+  gap: 10px;
+  padding: 2px 12px 10px 12px;
 }
 
 /* Left Sidebar */
 .sidebar-left {
   width: var(--sidebar-width);
-  background-color: var(--bg-surface);
-  border-radius: 8px;
+  background: var(--bg-surface);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
   display: flex;
   flex-direction: column;
   padding: 12px;
   flex-shrink: 0;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
 }
 
 .nav-group {
@@ -224,16 +248,17 @@ body {
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   padding: 10px 14px;
   background: none;
-  border: none;
+  border: 1px solid transparent;
   color: var(--text-secondary);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 600;
-  border-radius: 6px;
+  border-radius: 12px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 0.2s ease;
+  position: relative;
 }
 
 .nav-item:hover {
@@ -243,7 +268,8 @@ body {
 
 .nav-item.active {
   color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.1);
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.14), rgba(129, 140, 248, 0.08));
+  border-color: rgba(34, 211, 238, 0.22);
 }
 
 .nav-item.active svg {
@@ -350,12 +376,16 @@ body {
 /* Center Main Canvas */
 .main-canvas {
   flex: 1;
-  background-color: var(--bg-surface);
-  border-radius: 8px;
+  background: var(--bg-surface);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
   overflow-y: auto;
   position: relative;
   display: flex;
   flex-direction: column;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
 }
 
 .page-content {
@@ -381,16 +411,20 @@ body {
 .quick-card {
   display: flex;
   align-items: center;
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
+  background: var(--bg-card);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
   overflow: hidden;
   cursor: pointer;
-  transition: all 0.25s ease;
+  transition: transform 0.22s ease, background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
   position: relative;
 }
 
 .quick-card:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--bg-card-hover);
+  border-color: var(--border-glow);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
 }
 
 .quick-card-art {
@@ -470,10 +504,11 @@ body {
 
 .music-card {
   background: var(--bg-card);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   padding: 14px;
-  border-radius: 8px;
+  border-radius: 16px;
   cursor: pointer;
-  transition: background 0.25s ease;
+  transition: transform 0.22s ease, background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -481,17 +516,20 @@ body {
 
 .music-card:hover {
   background: var(--bg-card-hover);
+  border-color: rgba(255, 255, 255, 0.14);
+  transform: translateY(-3px);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.42);
 }
 
 .card-img-wrapper {
   width: 100%;
   aspect-ratio: 1/1;
-  border-radius: 6px;
+  border-radius: 12px;
   overflow: hidden;
   position: relative;
   margin-bottom: 12px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
-  background: #282828;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .card-img-wrapper.circle {
@@ -626,13 +664,17 @@ body {
 /* Right Sidebar */
 .sidebar-right {
   width: var(--right-panel-width);
-  background-color: var(--bg-surface);
-  border-radius: 8px;
+  background: var(--bg-surface);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
   display: flex;
   flex-direction: column;
   padding: 16px;
   flex-shrink: 0;
   overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
 }
 
 .right-tabs {
@@ -922,17 +964,23 @@ body {
   color: var(--accent-cyan);
 }
 
-/* Bottom Player Bar */
+/* Bottom Player Bar (Floating Glass Dock) */
 .bottom-player-bar {
   height: var(--player-height);
-  background-color: var(--bg-base);
-  border-top: 1px solid var(--border-subtle);
+  margin: 0 12px 12px 12px;
+  background: rgba(14, 17, 27, 0.86);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 20px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
+  padding: 0 20px;
   flex-shrink: 0;
   z-index: 100;
+  position: relative;
 }
 
 .player-left {
@@ -943,11 +991,12 @@ body {
 }
 
 .player-cover-art {
-  width: 56px;
-  height: 56px;
-  border-radius: 4px;
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
   object-fit: cover;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .player-meta {
@@ -1052,27 +1101,28 @@ body {
 }
 
 .play-btn-circle {
-  width: 38px;
-  height: 38px;
-  background-color: #ffffff;
+  width: 40px;
+  height: 40px;
+  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
   border-radius: 50%;
   border: none;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: transform 0.15s, background-color 0.2s;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+  box-shadow: 0 4px 16px rgba(34, 211, 238, 0.28);
 }
 
 .play-btn-circle:hover {
   transform: scale(1.08);
-  background-color: var(--accent-cyan);
+  box-shadow: 0 6px 22px rgba(34, 211, 238, 0.42);
 }
 
 .play-btn-circle svg {
   width: 20px;
   height: 20px;
-  fill: #000000;
+  fill: #07080d;
   margin-left: 2px;
 }
 
@@ -1112,7 +1162,7 @@ body {
 
 .seekbar-progress {
   height: 4px;
-  background-color: #ffffff;
+  background: linear-gradient(90deg, var(--accent-cyan), var(--accent-purple));
   border-radius: 2px;
   position: absolute;
   width: 0%;
@@ -1283,13 +1333,15 @@ body {
   justify-content: center;
 }
 .modal-card {
-  background: #181818;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 16px;
+  background: rgba(16, 19, 30, 0.92);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 22px;
   width: 90%;
   max-width: 440px;
   padding: 24px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.78);
 }
 .modal-header {
   display: flex;
@@ -1642,8 +1694,8 @@ body {
   transition: all 0.15s;
 }
 .btn-add-to-pl-action.added {
-  background: #1db954;
-  color: #000;
+  background: var(--accent-cyan);
+  color: #07080d;
 }
 .lyrics-scroll-container {
   flex: 1;
@@ -1831,9 +1883,9 @@ body {
 .sync-dot {
   width: 7px;
   height: 7px;
-  background: #1ed760;
+  background: var(--accent-green);
   border-radius: 50%;
-  box-shadow: 0 0 6px #1ed760;
+  box-shadow: 0 0 8px var(--accent-green);
   animation: pulseSync 1.6s infinite ease-in-out;
 }
 @keyframes pulseSync {
@@ -1843,7 +1895,7 @@ body {
 #device-sync-name {
   font-size: 0.72rem;
   font-weight: 600;
-  color: #1ed760;
+  color: var(--accent-green);
   letter-spacing: 0.2px;
 }
 
@@ -1893,8 +1945,8 @@ body {
   margin-bottom: 20px;
 }
 .playlist-play-all-btn {
-  background: #1db954;
-  color: #000;
+  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+  color: #07080d;
   border: none;
   border-radius: 50%;
   width: 50px;
@@ -1903,12 +1955,12 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(29, 185, 84, 0.4);
-  transition: transform 0.15s, background 0.15s;
+  box-shadow: 0 6px 20px rgba(34, 211, 238, 0.35);
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
 }
 .playlist-play-all-btn:hover {
   transform: scale(1.08);
-  background: #1ed760;
+  box-shadow: 0 8px 26px rgba(34, 211, 238, 0.5);
 }
 .playlist-play-all-btn svg {
   width: 26px;
@@ -1921,9 +1973,10 @@ body {
 .eq-modal-card {
   width: 520px;
   max-width: 90vw;
-  background: #181818;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
+  background: rgba(16, 19, 30, 0.94);
+  backdrop-filter: blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 22px;
   padding: 24px;
 }
 .eq-header-title {
@@ -1980,13 +2033,13 @@ body {
 .eq-gain-val {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #1db954;
+  color: var(--accent-cyan);
 }
 .eq-slider {
   -webkit-appearance: slider-vertical;
   width: 8px;
   height: 120px;
-  accent-color: #1db954;
+  accent-color: var(--accent-cyan);
   cursor: pointer;
 }
 .eq-freq-label {
@@ -2014,7 +2067,7 @@ body {
 }
 .eq-horizontal-slider {
   width: 100%;
-  accent-color: #1db954;
+  accent-color: var(--accent-cyan);
   cursor: pointer;
 }
 
@@ -2186,9 +2239,9 @@ body {
 .badge-status-online {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #1db954;
-  background: rgba(29, 185, 84, 0.12);
-  border: 1px solid rgba(29, 185, 84, 0.3);
+  color: var(--accent-green);
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
   padding: 4px 10px;
   border-radius: 500px;
   white-space: nowrap;
@@ -2612,12 +2665,12 @@ body {
   z-index: 99999;
   min-width: 268px;
   max-width: 310px;
-  background: #1f1f23;
+  background: rgba(18, 22, 34, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
+  border-radius: 16px;
   padding: 6px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(16px);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(24px);
 }
 
 .spectro-track-menu.hidden {

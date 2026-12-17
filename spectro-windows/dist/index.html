@@ -10,6 +10,7 @@
 </head>
 <body>
   <div class="app-container">
+    <div class="ambient-mesh" aria-hidden="true"></div>
     <!-- Top Window Titlebar -->
     <header class="app-titlebar">
       <div class="titlebar-left" data-tauri-drag-region>
@@ -274,7 +275,7 @@
       <!-- Unpaired View (Generate 6-digit PIN) -->
       <div id="modal-pairing-unpaired">
         <div style="margin-bottom: 12px;">
-          <div style="width: 52px; height: 52px; border-radius: 50%; background: rgba(0, 229, 255, 0.12); border: 2px solid #00e5ff; color: #00e5ff; display: inline-flex; align-items: center; justify-content: center;">
+          <div style="width: 52px; height: 52px; border-radius: 50%; background: rgba(34, 211, 238, 0.12); border: 2px solid #22d3ee; color: #22d3ee; display: inline-flex; align-items: center; justify-content: center;">
             <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
               <line x1="12" y1="18" x2="12.01" y2="18"></line>
@@ -287,9 +288,9 @@
         </p>
 
         <!-- 6-Digit Pairing Code Card -->
-        <div style="background: rgba(0, 229, 255, 0.05); border: 1.5px dashed #00e5ff; border-radius: 12px; padding: 16px; margin-bottom: 14px;">
+        <div style="background: rgba(34, 211, 238, 0.06); border: 1.5px dashed rgba(34, 211, 238, 0.55); border-radius: 14px; padding: 16px; margin-bottom: 14px;">
           <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-muted); margin-bottom: 6px;">KODE SANDING WINDOWS</div>
-          <div id="sync-pair-code" style="font-size: 2.2rem; font-weight: 800; letter-spacing: 6px; color: #00e5ff; font-family: monospace;">--- ---</div>
+          <div id="sync-pair-code" style="font-size: 2.2rem; font-weight: 800; letter-spacing: 6px; color: #22d3ee; font-family: monospace;">--- ---</div>
           <div style="margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px;">
             <button id="btn-copy-pair-code" style="padding: 6px 14px; border-radius: 6px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #fff; font-size: 0.78rem; cursor: pointer; display: flex; align-items: center; gap: 6px;">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
@@ -383,7 +384,7 @@
     <div class="modal-card eq-modal-card">
       <div class="modal-header">
         <div class="eq-header-title">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="#1db954">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="#22d3ee">
             <path d="M10 20h4V4h-4v16zm-6 0h4v-8H4v8zM16 9v11h4V9h-4z"/>
           </svg>
           <h3>Equalizer & Efek Suara</h3>

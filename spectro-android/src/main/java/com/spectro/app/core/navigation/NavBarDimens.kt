@@ -1,18 +1,18 @@
-﻿package com.spectro.app.core.navigation
+package com.spectro.app.core.navigation
 
 // UI styling and utilities
 import androidx.compose.ui.unit.dp
 
-// Sizes of the navigation bar and of the side rail used in landscape
+// Sizes of the floating pill navigation bar and of the side rail used in landscape
 object NavBarDimens {
-    // Least height of the bar without the system bars, as in the old Spectro, it grows with the system font size
-    val Height = 50.dp
+    // Height of the floating pill bar without the system bars
+    val Height = 58.dp
 
     // Widest the group of items gets, so the icons stay together on wide screens
-    val GroupMaxWidth = 340.dp
+    val GroupMaxWidth = 380.dp
 
     // Size of the icon of an item when selected
-    val IconSize = 18.dp
+    val IconSize = 20.dp
 
     // Width of the area with the icons, and of the whole rail when there is no camera cutout
     val RailIconAreaWidth = 64.dp

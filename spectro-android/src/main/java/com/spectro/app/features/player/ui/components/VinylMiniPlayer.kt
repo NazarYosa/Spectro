@@ -1,4 +1,4 @@
-﻿package com.spectro.app.features.player.ui.components
+package com.spectro.app.features.player.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -75,18 +75,20 @@ fun VinylMiniPlayer(
 
     val gradientColors = remember {
         listOf(
-            Color(0xFF8A4AF3), // Electric Violet
-            Color(0xFFFF4B72), // Radiant Rose Pink
-            Color(0xFF00C2FF), // Vibrant Cyan
-            Color(0xFF8A4AF3)  // Loop back to Violet
+            Color(0xFF22D3EE), // Electric Cyan
+            Color(0xFF818CF8), // Prism Indigo
+            Color(0xFFFB7185), // Coral Rose
+            Color(0xFF22D3EE)  // Loop back to Cyan
         )
     }
 
     Box(
         modifier = modifier
             .size(66.dp)
-            .shadow(elevation = 12.dp, shape = CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(elevation = 16.dp, shape = CircleShape, ambientColor = Color(0xFF22D3EE), spotColor = Color(0xFF818CF8))
             .clip(CircleShape)
+            .background(Color(0xCC0B0E17))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
