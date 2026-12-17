@@ -108,7 +108,7 @@ import com.spectro.app.features.player.ui.components.PlayerControls
 import com.spectro.app.features.player.ui.components.PlayerDimens
 import com.spectro.app.features.player.ui.components.PlayerExpandedHeader
 import com.spectro.app.features.player.ui.components.PlayerLyricsOverlay
-import com.spectro.app.features.player.ui.components.VinylMiniPlayer
+import com.spectro.app.features.player.ui.components.SpotifyMiniPlayer
 import com.spectro.app.features.player.ui.components.placedAt
 import com.spectro.app.features.player.ui.components.rememberLandscapeFrame
 
@@ -658,7 +658,10 @@ private fun PlayerSheetContent(
                 // The song position reaches it only while it shows, so a playing song does not rebuild what nobody sees
                 run {
                     ExpandedPlayerContent(
-                        onMinimize = { isExpanded = false },
+                        onMinimize = {
+                            if (isLyricsActive) isLyricsActive = false
+                            else isExpanded = false
+                        },
                         progress = if (showContent) playbackProgress else 0f,
                         isActive = showContent,
                         durationMs = durationMs,
@@ -781,20 +784,27 @@ private fun PlayerSheetContent(
                 }
             }
 
-            // Floating Vinyl Mini Player (Piringan Hitam) at bottom right
-            val vinylAlpha = (1f - progress() / 0.12f).coerceIn(0f, 1f)
-            if (vinylAlpha > 0f) {
-                VinylMiniPlayer(
+            // Spotify-style horizontal floating Mini Player bar
+            val miniAlpha = (1f - progress() / 0.12f).coerceIn(0f, 1f)
+            if (miniAlpha > 0f) {
+                SpotifyMiniPlayer(
+                    title = track.title,
+                    artist = track.artistLine().orEmpty(),
                     coverUrl = coverUrl,
                     isPlaying = isPlaying,
+                    isLoading = isLoading,
+                    isFavorite = like.isLiked,
                     progress = if (isLive) 1f else playbackProgress,
+                    onFavoriteClick = like.toggle,
+                    onPlayPauseClick = PlayerConnection::togglePlayPause,
                     onClick = { isExpanded = true },
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = bottomPadding + 8.dp)
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = bottomPadding + 6.dp)
                         .graphicsLayer {
-                            alpha = vinylAlpha
-                            val scale = lerp(1f, 0.85f, (progress() / 0.12f).coerceIn(0f, 1f))
+                            alpha = miniAlpha
+                            val scale = lerp(1f, 0.94f, (progress() / 0.12f).coerceIn(0f, 1f))
                             scaleX = scale
                             scaleY = scale
                         }

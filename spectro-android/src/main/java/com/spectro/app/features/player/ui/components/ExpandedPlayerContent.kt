@@ -132,24 +132,22 @@ fun ExpandedPlayerContent(
                     )
                 }
 
-                // Arrow that closes the player, it sits on the line of the song name of the lyrics
-                if (!isLyricsActive) {
-                    val titleLine = with(LocalDensity.current) { PlayerDimens.LyricsTitleLineHeight.toDp() }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(top = PlayerDimens.LyricsTop, start = PlayerDimens.MinimizeStart)
-                            .height(titleLine)
-                    ) {
-                        IconButton(onClick = onMinimize, modifier = Modifier.requiredSize(PlayerDimens.MinimizeButton)) {
-                            Icon(
-                                imageVector = SpectroIcons.ArrowDown,
-                                contentDescription = stringResource(R.string.player_minimize),
-                                modifier = Modifier.size(PlayerDimens.MinimizeIcon),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                // Single unified down-arrow button to step back (Lyrics -> Player -> Previous Screen)
+                val titleLine = with(LocalDensity.current) { PlayerDimens.LyricsTitleLineHeight.toDp() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = PlayerDimens.LyricsTop, start = PlayerDimens.MinimizeStart)
+                        .height(titleLine)
+                ) {
+                    IconButton(onClick = onMinimize, modifier = Modifier.requiredSize(PlayerDimens.MinimizeButton)) {
+                        Icon(
+                            imageVector = SpectroIcons.ArrowDown,
+                            contentDescription = stringResource(R.string.player_minimize),
+                            modifier = Modifier.size(PlayerDimens.MinimizeIcon),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }

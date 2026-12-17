@@ -144,7 +144,7 @@ fun PlayerLyricsOverlay(
                 return@AnimatedVisibility
             }
 
-            // Top Header: Single Close Arrow + Centered Lyrics Source ("BetterLyrics") + Action Buttons
+            // Top Header: Spacer on left (single unified back button lives in ExpandedPlayerContent) + Centered Lyrics Source + Options
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -153,14 +153,7 @@ fun PlayerLyricsOverlay(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
-                IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        imageVector = SpectroIcons.ArrowDown,
-                        contentDescription = stringResource(R.string.player_minimize),
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Spacer(modifier = Modifier.size(36.dp))
                 Text(
                     text = currentSourceName,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
