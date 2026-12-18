@@ -111,7 +111,7 @@ fun DiscoverScreen(
     LaunchedEffect(Unit) { viewModel.reloadIfLanguageChanged() }
 
     // Back at the top when the tab is opened again
-    OnTabLeft(MainTab.DISCOVER.route) { listState.scrollToItem(0) }
+    OnTabLeft("discover") { listState.scrollToItem(0) }
 
     Column(modifier = modifier.fillMaxSize()) {
         HomeHeader(onNotificationsClick = { ItemNavigator.openNotifications() }, onProfileClick = onProfileClick)

@@ -65,6 +65,8 @@ import com.spectro.app.features.profile.ui.LocalProfile
 fun HomeScreen(
     onProfileClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onSearchClick: () -> Unit = {},
+    onLibraryClick: () -> Unit = {},
     viewModel: HomeViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -82,7 +84,12 @@ fun HomeScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         // The bell does nothing yet
-        HomeHeader(onNotificationsClick = { ItemNavigator.openNotifications() }, onProfileClick = onProfileClick)
+        HomeHeader(
+            onNotificationsClick = { ItemNavigator.openNotifications() },
+            onSearchClick = onSearchClick,
+            onLibraryClick = onLibraryClick,
+            onProfileClick = onProfileClick
+        )
 
         when {
             // Nothing to show yet, not even the filters

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 // Material 3 components
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -100,11 +101,13 @@ private fun WeakConnectionIcon(icon: ImageVector, description: Int, modifier: Mo
     ConnectionIcon(icon, description, SpectroTheme.colors.connectionWeak, modifier.graphicsLayer { alpha = blink })
 }
 
-// Native header: Spectro title and connection on the left, profile on the right
+// Native header: Spectro title and connection on the left, Search + Library + Profile on the right
 @Composable
 fun HomeHeader(
     onProfileClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onSearchClick: () -> Unit = {},
+    onLibraryClick: () -> Unit = {},
     onNotificationsClick: () -> Unit = {}
 ) {
     val dimens = SpectroTheme.dimens
@@ -132,13 +135,29 @@ fun HomeHeader(
             ConnectionIndicator(connection = rememberConnection(), modifier = Modifier.padding(start = HomeDimens.ConnectionGap))
         }
 
-        // Profile button
-        ProfileAvatar(
-            photo = profile.photo,
-            size = HomeDimens.ProfileButton,
-            modifier = Modifier
-                .clickableNoIndication(onClick = onProfileClick)
-                .minimumInteractiveComponentSize()
-        )
+        // Top actions: Search, Library (Pustaka), and Account Profile
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onSearchClick) {
+                Icon(
+                    imageVector = SpectroIcons.Search,
+                    contentDescription = stringResource(R.string.nav_explore),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            IconButton(onClick = onLibraryClick) {
+                Icon(
+                    imageVector = SpectroIcons.Library,
+                    contentDescription = stringResource(R.string.nav_library),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            ProfileAvatar(
+                photo = profile.photo,
+                size = HomeDimens.ProfileButton,
+                modifier = Modifier
+                    .clickableNoIndication(onClick = onProfileClick)
+                    .minimumInteractiveComponentSize()
+            )
+        }
     }
 }

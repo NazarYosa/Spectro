@@ -137,6 +137,7 @@ fun LibraryScreen(
     onFindMusic: () -> Unit,
     onHistoryClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     onFindPodcasts: () -> Unit = {},
     viewModel: LibraryViewModel = viewModel()
 ) {
@@ -271,6 +272,7 @@ fun LibraryScreen(
                     onProfileClick = if (isSearchOpen) ({}) else onProfileClick,
                     onHistoryClick = if (isSearchOpen) ({}) else onHistoryClick,
                     onSearchClick = if (isSearchOpen) ({}) else viewModel::startSearch,
+                    onBack = onBack,
                     modifier = Modifier.alpha(1f - searchProgress)
                 )
                 if (searchProgress > 0f) {
@@ -504,7 +506,13 @@ fun LibraryScreen(
 
 // The name of the screen on the left, and on the right the history, the search and the photo of the account
 @Composable
-private fun LibraryHeader(onProfileClick: () -> Unit, onHistoryClick: () -> Unit, onSearchClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun LibraryHeader(
+    onProfileClick: () -> Unit,
+    onHistoryClick: () -> Unit,
+    onSearchClick: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
     val profile = LocalProfile.current
 
     Row(
@@ -514,6 +522,15 @@ private fun LibraryHeader(onProfileClick: () -> Unit, onHistoryClick: () -> Unit
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(horizontal = LibraryDimens.Side, vertical = LibraryDimens.HeaderTop)
     ) {
+        onBack?.let {
+            IconButton(onClick = it) {
+                Icon(
+                    imageVector = SpectroIcons.Back,
+                    contentDescription = stringResource(R.string.cd_back),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+        }
         Text(
             text = stringResource(R.string.nav_library),
             style = MaterialTheme.typography.headlineSmall.merge(LibraryType.Title),

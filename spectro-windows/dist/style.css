@@ -96,6 +96,47 @@ body {
   width: var(--sidebar-width);
 }
 
+.titlebar-brand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  padding: 4px 8px 4px 0;
+  border-radius: 10px;
+  cursor: pointer;
+  -webkit-app-region: no-drag !important;
+  pointer-events: auto !important;
+  transition: opacity 0.18s ease;
+}
+
+.titlebar-brand-btn:hover {
+  opacity: 0.85;
+}
+
+.titlebar-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-app-region: no-drag !important;
+  pointer-events: auto !important;
+  transition: all 0.2s ease;
+}
+
+.titlebar-icon-btn:hover,
+.titlebar-icon-btn.active {
+  background: rgba(34, 211, 238, 0.14);
+  border-color: var(--border-glow);
+  color: var(--accent-cyan);
+}
+
 .titlebar-logo {
   width: 30px;
   height: 30px;

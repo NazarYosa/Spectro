@@ -43,6 +43,7 @@ import com.spectro.app.features.settings.data.PrivacyPrefs
 @Composable
 fun SearchScreen(
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     viewModel: SearchViewModel = viewModel()
 ) {
     // Coming back from another tab starts from the empty search, before the first frame so the old results never show
@@ -96,8 +97,7 @@ fun SearchScreen(
             query = state.query,
             onQueryChange = viewModel::onQueryChange,
             onSearch = { search(state.query) },
-            // A tab has no arrow, the back gesture leaves the results and the words
-            onBack = null,
+            onBack = onBack,
             onFocusChange = { focus ->
                 isFocused = focus.isFocused
                 if (focus.isFocused && state.query.isEmpty()) viewModel.refreshAccountHistory()

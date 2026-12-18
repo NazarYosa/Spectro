@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.spectro.app.R
 import com.spectro.app.core.designsystem.icons.SpectroIcons
 
-// Main destinations shown in the navigation bar, in this order
+// Main destinations (Home is root; Search and Library are accessed from the top header)
 enum class MainTab(
     val route: String,
     val icon: ImageVector,
@@ -15,6 +15,5 @@ enum class MainTab(
 ) {
     HOME("home", SpectroIcons.Home, R.string.nav_home),
     EXPLORE("explore", SpectroIcons.Explore, R.string.nav_explore),
-    DISCOVER("discover", SpectroIcons.Discover, R.string.nav_discover),
     LIBRARY("library", SpectroIcons.Library, R.string.nav_library)
 }

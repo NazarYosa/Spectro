@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.Box
@@ -196,15 +197,16 @@ fun MainScaffold(
             .backgroundGlow { glowStrength }
     ) {
         val isLandscape = maxWidth > maxHeight
-        // Some pages take the whole screen, and the mini player slides down to where it sits with no bar
-        val showsBar = currentRoute !in RoutesWithoutBar
+        // Bottom navigation bar & side rail are removed; Search & Library live in the top bar
+        val showsBar = false
         val barShare by animateFloatAsState(
             targetValue = if (showsBar) 1f else 0f,
             animationSpec = tween(SpectroMotion.TabSwitchMillis),
             label = "BarShare"
         )
         val shadeVisible = false
-        val pillBottom: Dp = if (isLandscape) PlayerDimens.MiniBottomLandscape else lerp(PlayerDimens.MiniBottomLandscape, navBarHeight + PlayerDimens.MiniGap, barShare)
+        val navSystemBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val pillBottom: Dp = if (isLandscape) PlayerDimens.MiniBottomLandscape else lerp(navSystemBottom + PlayerDimens.MiniGap, navBarHeight + PlayerDimens.MiniGap, barShare)
         // Lying down, the camera cutout on the end side is left out of the content, and the pill sits in the middle of what is left between it and the rail
         // Without the rail the start edge of the content is the cutout on that side, when there is one
         val cutout = WindowInsets.displayCutout.asPaddingValues()
@@ -212,11 +214,11 @@ fun MainScaffold(
         val startEdge = lerp(cutout.calculateStartPadding(LocalLayoutDirection.current), railWidth, barShare)
         val pillShift = if (isLandscape) (startEdge - endCutout) / 2 else PlayerDimens.None
         val contentInset = if (!hasPlayer) {
-            PlayerDimens.None
+            navSystemBottom
         } else if (isLandscape) {
             PlayerDimens.MiniHeight + PlayerDimens.MiniBottomLandscape
         } else {
-            PlayerDimens.MiniHeight + PlayerDimens.MiniGap
+            PlayerDimens.MiniHeight + PlayerDimens.MiniGap + navSystemBottom
         }
 
         CompositionLocalProvider(
@@ -387,17 +389,22 @@ private fun MainNavHost(
         predictivePopEnterTransition = { popEnter(routeIndexMap) },
         predictivePopExitTransition = { popExit(routeIndexMap) }
     ) {
-        composable(MainTab.HOME.route) { HomeScreen(onProfileClick = onProfileClick) }
+        composable(MainTab.HOME.route) {
+            HomeScreen(
+                onProfileClick = onProfileClick,
+                onSearchClick = { navController.navigate(MainTab.EXPLORE.route) { launchSingleTop = true } },
+                onLibraryClick = { navController.navigate(MainTab.LIBRARY.route) { launchSingleTop = true } }
+            )
+        }
 
-        composable(MainTab.EXPLORE.route) { SearchScreen() }
-
-        composable(MainTab.DISCOVER.route) { DiscoverScreen(onProfileClick = onProfileClick) }
+        composable(MainTab.EXPLORE.route) { SearchScreen(onBack = { navController.popBackStack() }) }
 
         composable(MainTab.LIBRARY.route) {
             LibraryScreen(
                 onProfileClick = onProfileClick,
                 onFindMusic = { ItemNavigator.openTab(MainTab.EXPLORE.route) },
-                onHistoryClick = { ItemNavigator.openHistory() }
+                onHistoryClick = { ItemNavigator.openHistory() },
+                onBack = { navController.popBackStack() }
             )
         }
 
@@ -497,7 +504,7 @@ private fun MainNavHost(
             )
         ) { DiscographyScreen(onBack = { navController.popBackStack() }) }
 
-        MainTab.entries.filter { it != MainTab.HOME && it != MainTab.EXPLORE && it != MainTab.DISCOVER && it != MainTab.LIBRARY }.forEach { tab ->
+        MainTab.entries.filter { it != MainTab.HOME && it != MainTab.EXPLORE && it != MainTab.LIBRARY }.forEach { tab ->
             composable(tab.route) { TabPlaceholder() }
         }
     }

@@ -14,8 +14,10 @@
     <!-- Top Window Titlebar -->
     <header class="app-titlebar">
       <div class="titlebar-left" data-tauri-drag-region>
-        <img src="logo.png" alt="Spectro" class="titlebar-logo" data-tauri-drag-region>
-        <span class="titlebar-title" data-tauri-drag-region>Spectro</span>
+        <button id="btn-titlebar-home" class="titlebar-brand-btn" title="Beranda" data-tauri-drag-region="false">
+          <img src="logo.png" alt="Spectro" class="titlebar-logo">
+          <span class="titlebar-title">Spectro</span>
+        </button>
       </div>
       <div class="titlebar-center">
         <button id="nav-back-btn" class="nav-arrow-btn" title="Back">
@@ -31,6 +33,11 @@
       </div>
       <div class="titlebar-drag-spacer" data-tauri-drag-region style="flex: 1; height: 100%; min-width: 30px;"></div>
       <div class="titlebar-right">
+        <!-- Settings Button (next to Account) -->
+        <button id="btn-top-settings" class="titlebar-icon-btn" title="Pengaturan" data-tauri-drag-region="false">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        </button>
+
         <!-- If logged out -->
         <button id="btn-login" class="login-btn" data-tauri-drag-region="false">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>
@@ -61,34 +68,13 @@
 
     <!-- App Body: 3-Column Layout -->
     <div class="app-body">
-      <!-- Left Sidebar (Navigation & Library, Collapsible Spotify-style) -->
+      <!-- Left Sidebar (Library Only, Collapsible) -->
       <aside class="sidebar-left" id="sidebar-left">
         <div class="sidebar-top-bar">
-          <button id="btn-toggle-sidebar" class="sidebar-toggle-btn" title="Ciutkan / Lebarkan Menu (Spotify Mode)">
+          <button id="btn-toggle-sidebar" class="sidebar-toggle-btn" title="Ciutkan / Lebarkan Koleksi">
             <svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
           </button>
         </div>
-
-        <div class="nav-group">
-          <button class="nav-item active" data-page="home" title="Beranda">
-            <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
-            <span data-i18n="nav_home">Beranda</span>
-          </button>
-          <button class="nav-item" data-page="explore" title="Jelajahi">
-            <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
-            <span data-i18n="nav_explore">Jelajahi</span>
-          </button>
-          <button class="nav-item" data-page="radios" title="Radio Online">
-            <svg viewBox="0 0 24 24"><path d="M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-.83-.51-1.57-1.24-1.85L12 2.5 3.24 6.15zM12 4.5l6.5 2.71v.79H5.5v-.79L12 4.5zM20 20H4V10h16v10zm-8-2c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4z"/></svg>
-            <span data-i18n="nav_radios">Radio Online</span>
-          </button>
-          <button class="nav-item" data-page="settings" id="nav-btn-settings" title="Pengaturan">
-            <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
-            <span data-i18n="nav_settings">Pengaturan</span>
-          </button>
-        </div>
-
-        <div class="sidebar-divider"></div>
 
         <div class="library-header">
           <div class="library-title">
@@ -449,17 +435,12 @@
     </div>
   </div>
 
-  <!-- User Menu Dropdown (Settings & Logout) -->
+  <!-- User Menu Dropdown (Logout Only) -->
   <div id="user-menu-dropdown" class="user-dropdown hidden">
     <div class="user-dropdown-header">
       <div id="dropdown-user-name" class="dropdown-name">Nazar</div>
       <div id="dropdown-user-handle" class="dropdown-handle">@nazaryosa</div>
     </div>
-    <div class="dropdown-divider"></div>
-    <button id="btn-dropdown-settings" class="dropdown-item">
-      <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
-      <span>Pengaturan</span>
-    </button>
     <button id="btn-logout" class="dropdown-item logout-btn">
       <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></svg>
       <span>Keluar dari Akun</span>
