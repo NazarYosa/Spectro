@@ -1,4 +1,4 @@
-﻿package com.spectro.app.core.navigation
+package com.spectro.app.core.navigation
 
 // Compose graphics and resources
 import androidx.annotation.StringRes

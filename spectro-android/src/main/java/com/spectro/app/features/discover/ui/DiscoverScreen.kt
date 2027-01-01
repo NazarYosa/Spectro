@@ -1,4 +1,4 @@
-﻿package com.spectro.app.features.discover.ui
+package com.spectro.app.features.discover.ui
 
 // Compose layouts and foundations
 import androidx.compose.foundation.background

@@ -1,4 +1,4 @@
-﻿package com.spectro.app.features.search.ui
+package com.spectro.app.features.search.ui
 
 // Compose layouts and foundations
 import androidx.activity.compose.BackHandler

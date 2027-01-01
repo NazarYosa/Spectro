@@ -1,4 +1,4 @@
-﻿package com.spectro.app.features.home.ui
+package com.spectro.app.features.home.ui
 
 // Compose layouts and foundations
 import androidx.activity.compose.BackHandler

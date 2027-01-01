@@ -1,4 +1,4 @@
-﻿package com.spectro.app.features.home.ui.components
+package com.spectro.app.features.home.ui.components
 
 // Compose animation
 import androidx.compose.animation.core.FastOutSlowInEasing

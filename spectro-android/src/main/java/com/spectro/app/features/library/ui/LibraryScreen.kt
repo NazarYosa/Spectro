@@ -1,4 +1,4 @@
-﻿package com.spectro.app.features.library.ui
+package com.spectro.app.features.library.ui
 
 // Compose layouts and foundations
 import androidx.compose.animation.fadeOut
