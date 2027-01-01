@@ -2342,14 +2342,20 @@
     const fillerWords = new Set(["dari", "oleh", "dan", "yang", "lagu", "musik", "by", "from", "the", "song", "music", "ft", "feat", "featuring", "official", "video", "audio", "lirik", "lyrics"]);
     const derivativeMarkers = [
       "cover", "karaoke", "slowed", "reverb", "sped up", "speed up", "nightcore",
-      "8d audio", "bass boosted", "tutorial", "piano cover", "guitar cover",
-      "drum cover", "vocal cover", "ai cover", "fancam", "parody", "reaction",
-      "lirik terjemahan", "terjemahan", "koplo", "jedag jedug", "backing track",
-      "fingerstyle", "synthesia", "instrumental"
+      "8d audio", "bass boosted", "bass boost", "tutorial", "piano cover", "guitar cover",
+      "drum cover", "vocal cover", "ai cover", "acoustic cover", "fancam", "parody",
+      "reaction", "lirik terjemahan", "terjemahan", "koplo", "jedag jedug", "backing track",
+      "fingerstyle", "synthesia", "instrumental", "tribute", "made famous by",
+      "originally performed by", "in the style of", "bootleg", "mashup", "music box",
+      "lullaby", "piano version", "guitar version", "violin version", "cello version",
+      "ukulele cover", "saxophone cover", "chipmunk", "tiktok version", "viral tiktok",
+      "live at", "live session"
     ];
+    const shortBoundaryMarkers = ["8d", "remix", "flip"];
 
     const queryNorm = normalize(query);
-    const rawTokens = queryNorm.split(" ").filter(t => t.length >= 2);
+    const queryWords = queryNorm.split(" ").filter(Boolean);
+    const rawTokens = queryWords.filter(t => t.length >= 2);
     const filteredTokens = rawTokens.filter(t => !fillerWords.has(t));
     const tokens = filteredTokens.length > 0 ? filteredTokens : rawTokens;
     if (tokens.length === 0) return results;
@@ -2360,12 +2366,27 @@
       : results;
     const workingPool = basePool.length > 0 ? basePool : results;
 
-    const isDerivative = (item) => {
-      const combined = `${item.title || ""} ${item.artist || ""} ${item.subtitle || ""}`.toLowerCase();
-      return derivativeMarkers.some(m => combined.includes(m) && !queryNorm.includes(m));
+    const tokenMatches = (tok, normText, wordsSet) => {
+      if (wordsSet.has(tok)) return true;
+      if (tok.length >= 4) {
+        for (const w of wordsSet) {
+          if (w.startsWith(tok)) return true;
+        }
+        return tok.length >= 5 && normText.includes(tok);
+      }
+      return false;
     };
 
-    const scoreItem = (item) => {
+    const isDerivative = (item) => {
+      const combined = `${item.title || ""} ${item.artist || ""} ${item.subtitle || ""}`.toLowerCase();
+      if (derivativeMarkers.some(m => combined.includes(m) && !queryNorm.includes(m))) {
+        return true;
+      }
+      const combinedWords = new Set(normalize(combined).split(" ").filter(Boolean));
+      return shortBoundaryMarkers.some(m => combinedWords.has(m) && !queryWords.includes(m));
+    };
+
+    const scoreItem = (item, originalIndex = 0) => {
       const titleNorm = normalize(item.title);
       const artistNorm = normalize(item.artist || item.subtitle || "");
       const albumNorm = normalize(item.album || "");
@@ -2377,9 +2398,9 @@
 
       let matchedTitle = 0, matchedArtist = 0, matchedAny = 0;
       for (const tok of tokens) {
-        const inTitle = titleWords.has(tok) || titleNorm.includes(tok);
-        const inArtist = artistWords.has(tok) || artistNorm.includes(tok);
-        const inAny = inTitle || inArtist || fullWords.has(tok) || fullNorm.includes(tok);
+        const inTitle = tokenMatches(tok, titleNorm, titleWords);
+        const inArtist = tokenMatches(tok, artistNorm, artistWords);
+        const inAny = inTitle || inArtist || tokenMatches(tok, fullNorm, fullWords);
         if (inTitle) matchedTitle++;
         if (inArtist) matchedArtist++;
         if (inAny) matchedAny++;
@@ -2387,24 +2408,33 @@
 
       if (matchedAny === 0) return 0;
 
-      let score = matchedAny * 100 + matchedTitle * 80 + matchedArtist * 60;
-      if (matchedAny === tokens.length) score += 500;
-      if (titleNorm === queryNorm || `${titleNorm} ${artistNorm}`.trim() === queryNorm || `${artistNorm} ${titleNorm}`.trim() === queryNorm) {
-        score += 1000;
-      } else if (titleNorm && queryNorm.includes(titleNorm) && titleNorm.length >= 3) {
-        score += 350;
-      } else if (titleNorm.startsWith(tokens[0])) {
-        score += 150;
+      let score = matchedAny * 120 + matchedTitle * 70 + matchedArtist * 70;
+      const allMatched = matchedAny === tokens.length;
+      if (allMatched) score += 600;
+
+      const titlePlusArtist = `${titleNorm} ${artistNorm}`.trim();
+      const artistPlusTitle = `${artistNorm} ${titleNorm}`.trim();
+      if (titlePlusArtist === queryNorm || artistPlusTitle === queryNorm) {
+        score += 500;
+      } else if (titleNorm === queryNorm && (allMatched || tokens.length === 1)) {
+        score += 300;
+      } else if (allMatched && titleNorm && queryNorm.includes(titleNorm) && titleNorm.length >= 3) {
+        score += 200;
+      } else if (allMatched && titleNorm.startsWith(tokens[0])) {
+        score += 80;
       }
 
-      if (isDerivative(item)) score -= 450;
-      if (item.isTopResult && matchedAny === tokens.length && !isDerivative(item)) score += 60;
+      // Preserve YouTube Music's own popularity/original-artist ordering among matching candidates
+      score += (25 - Math.min(originalIndex, 25)) * 6;
+
+      if (isDerivative(item)) score -= 650;
+      if (item.isTopResult && allMatched && !isDerivative(item)) score += 120;
       return Math.max(1, score);
     };
 
-    const scored = workingPool.map((item, idx) => ({ item, score: scoreItem(item), idx }));
+    const scored = workingPool.map((item, idx) => ({ item, score: scoreItem(item, idx), idx }));
     const matched = scored.filter(x => x.score > 0);
-    const hasStrongMatches = matched.some(x => x.score >= 500) || matched.length >= 2;
+    const hasStrongMatches = matched.some(x => x.score >= 600) || matched.length >= 2;
 
     if (!hasStrongMatches && matched.length === 0) {
       return workingPool;

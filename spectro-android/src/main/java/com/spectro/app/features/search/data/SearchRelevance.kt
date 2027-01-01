@@ -3,7 +3,8 @@ package com.spectro.app.features.search.data
 import com.spectro.app.features.home.data.HomeItem
 import com.spectro.app.features.home.data.HomeItemKind
 
-// Scores and filters YouTube Music search results so irrelevant/semantic-drift songs (e.g. unrelated seasonal songs) do not pollute exact searches
+// Scores and filters YouTube Music search results so irrelevant/semantic-drift songs and
+// unofficial covers do not outrank the original artist while preserving YouTube Music's popularity order.
 internal object SearchRelevance {
     private val FillerWords = setOf(
         "dari", "oleh", "dan", "yang", "lagu", "musik", "by", "from", "the", "song", "music",
@@ -12,11 +13,17 @@ internal object SearchRelevance {
 
     private val DerivativeMarkers = listOf(
         "cover", "karaoke", "slowed", "reverb", "sped up", "speed up", "nightcore",
-        "8d audio", "bass boosted", "tutorial", "piano cover", "guitar cover",
-        "drum cover", "vocal cover", "ai cover", "fancam", "parody", "reaction",
-        "lirik terjemahan", "terjemahan", "koplo", "jedag jedug", "backing track",
-        "fingerstyle", "synthesia", "instrumental"
+        "8d audio", "bass boosted", "bass boost", "tutorial", "piano cover", "guitar cover",
+        "drum cover", "vocal cover", "ai cover", "acoustic cover", "fancam", "parody",
+        "reaction", "lirik terjemahan", "terjemahan", "koplo", "jedag jedug", "backing track",
+        "fingerstyle", "synthesia", "instrumental", "tribute", "made famous by",
+        "originally performed by", "in the style of", "bootleg", "mashup", "music box",
+        "lullaby", "piano version", "guitar version", "violin version", "cello version",
+        "ukulele cover", "saxophone cover", "chipmunk", "tiktok version", "viral tiktok",
+        "live at", "live session"
     )
+
+    private val ShortBoundaryMarkers = listOf("8d", "remix", "flip")
 
     private fun normalize(text: String): String =
         text.lowercase()
@@ -30,16 +37,27 @@ internal object SearchRelevance {
         return if (filtered.isNotEmpty()) filtered else raw
     }
 
+    private fun tokenMatches(token: String, normText: String, words: Set<String>): Boolean {
+        if (token in words) return true
+        // Only allow prefix matching for longer tokens so short words ("la", "in", "on") do not cause false positives
+        if (token.length >= 4) {
+            return words.any { it.startsWith(token) } || (token.length >= 5 && normText.contains(token))
+        }
+        return false
+    }
+
     private fun isDerivative(item: HomeItem, queryNorm: String): Boolean {
         val titleLower = item.title.lowercase()
         val artistLower = (item.artists.joinToString(" ") + " " + (item.author ?: "")).lowercase()
         val combined = "$titleLower $artistLower"
-        return DerivativeMarkers.any { marker ->
-            combined.contains(marker) && !queryNorm.contains(marker)
+        if (DerivativeMarkers.any { marker -> combined.contains(marker) && !queryNorm.contains(marker) }) {
+            return true
         }
+        val combinedWords = normalize(combined).split(" ").toSet()
+        return ShortBoundaryMarkers.any { marker -> marker in combinedWords && !queryNorm.split(" ").contains(marker) }
     }
 
-    private fun scoreItem(item: HomeItem, queryNorm: String, tokens: List<String>): Int {
+    private fun scoreItem(item: HomeItem, queryNorm: String, tokens: List<String>, originalIndex: Int = 0): Int {
         if (tokens.isEmpty()) return 0
 
         val titleNorm = normalize(item.title)
@@ -56,9 +74,9 @@ internal object SearchRelevance {
         var matchedAny = 0
 
         for (token in tokens) {
-            val inTitle = token in titleWords || titleNorm.contains(token)
-            val inArtist = token in artistWords || artistNorm.contains(token)
-            val inAny = inTitle || inArtist || (token in fullWords || fullNorm.contains(token))
+            val inTitle = tokenMatches(token, titleNorm, titleWords)
+            val inArtist = tokenMatches(token, artistNorm, artistWords)
+            val inAny = inTitle || inArtist || tokenMatches(token, fullNorm, fullWords)
             if (inTitle) matchedTitle++
             if (inArtist) matchedArtist++
             if (inAny) matchedAny++
@@ -66,29 +84,38 @@ internal object SearchRelevance {
 
         if (matchedAny == 0) return 0
 
-        var score = matchedAny * 100
-        score += matchedTitle * 80
-        score += matchedArtist * 60
+        var score = matchedAny * 120
+        score += matchedTitle * 70
+        score += matchedArtist * 70
 
-        // All meaningful query tokens matched across title + artist
-        if (matchedAny == tokens.size) {
+        val allTokensMatched = matchedAny == tokens.size
+        // Strong bonus only when every meaningful query token matched across title + artist
+        if (allTokensMatched) {
+            score += 600
+        }
+
+        // Exact title+artist match or exact title match (only full bonus when all tokens matched or query is single-token)
+        val titlePlusArtist = "$titleNorm $artistNorm".trim()
+        val artistPlusTitle = "$artistNorm $titleNorm".trim()
+        if (titlePlusArtist == queryNorm || artistPlusTitle == queryNorm) {
             score += 500
+        } else if (titleNorm == queryNorm && (allTokensMatched || tokens.size == 1)) {
+            score += 300
+        } else if (allTokensMatched && titleNorm.isNotEmpty() && queryNorm.contains(titleNorm) && titleNorm.length >= 3) {
+            score += 200
+        } else if (allTokensMatched && titleNorm.startsWith(tokens.first())) {
+            score += 80
         }
 
-        // Exact title match (or query equals "title artist" / "artist title")
-        if (titleNorm == queryNorm || "$titleNorm $artistNorm".trim() == queryNorm || "$artistNorm $titleNorm".trim() == queryNorm) {
-            score += 1000
-        } else if (titleNorm.isNotEmpty() && queryNorm.contains(titleNorm) && titleNorm.length >= 3) {
-            score += 350
-        } else if (titleNorm.startsWith(tokens.first())) {
-            score += 150
-        }
+        // Preserve YouTube Music's own popularity/original-artist ordering among matching candidates
+        val rankBonus = ((25 - originalIndex.coerceAtMost(25)) * 6)
+        score += rankBonus
 
-        // Prefer official songs/albums/artists over derivative covers/edits unless user asked for them
+        // Strongly penalize covers/edits/live tributes unless user explicitly asked for them
         if (isDerivative(item, queryNorm)) {
-            score -= 450
+            score -= 650
         } else if (item.kind == HomeItemKind.Song && !item.isVideoType) {
-            score += 40
+            score += 50
         }
 
         return score.coerceAtLeast(1)
@@ -100,14 +127,12 @@ internal object SearchRelevance {
         val queryNorm = normalize(query)
 
         val scoredItems = page.items.mapIndexed { index, item ->
-            Triple(item, scoreItem(item, queryNorm, tokens), index)
+            Triple(item, scoreItem(item, queryNorm, tokens, index), index)
         }
         val matchedItems = scoredItems.filter { it.second > 0 }
 
-        // If YouTube Music returned matches for the user's words, drop unrelated zero-overlap items
-        // (such as "Merry Christmas, Please Don't Call - Bleachers" when searching "December Neck Deep").
-        val topScore = page.topMatch?.let { scoreItem(it, queryNorm, tokens) } ?: 0
-        val hasStrongMatches = matchedItems.any { it.second >= 500 } || matchedItems.size >= 2 || topScore >= 500
+        val topScore = page.topMatch?.let { scoreItem(it, queryNorm, tokens, originalIndex = 0) } ?: 0
+        val hasStrongMatches = matchedItems.any { it.second >= 600 } || matchedItems.size >= 2 || topScore >= 600
 
         if (!hasStrongMatches && matchedItems.isEmpty() && topScore == 0) {
             // Descriptive / mood / genre search (no literal token overlap): keep YouTube's results untouched
@@ -126,16 +151,19 @@ internal object SearchRelevance {
                 .map { it.first }
         }
 
-        // If topMatch is missing/irrelevant or is a derivative upload while an exact official match exists, promote best match
+        // Only replace YouTube's topMatch if it is missing, irrelevant, derivative, or clearly outscored on token coverage
         var finalTop = filteredTop
         var finalItems = rankedPool
         if (category == SearchCategory.All) {
             val bestCandidate = rankedPool.firstOrNull()
-            val bestScore = bestCandidate?.let { scoreItem(it, queryNorm, tokens) } ?: 0
+            val bestScore = bestCandidate?.let { scoreItem(it, queryNorm, tokens, originalIndex = 0) } ?: 0
             if (finalTop == null && bestCandidate != null) {
                 finalTop = bestCandidate
                 finalItems = rankedPool.filterNot { it.id == bestCandidate.id }
-            } else if (finalTop != null && bestCandidate != null && isDerivative(finalTop, queryNorm) && !isDerivative(bestCandidate, queryNorm) && bestScore >= topScore) {
+            } else if (finalTop != null && bestCandidate != null &&
+                ((isDerivative(finalTop, queryNorm) && !isDerivative(bestCandidate, queryNorm)) ||
+                    (bestScore >= topScore + 300 && !isDerivative(bestCandidate, queryNorm)))
+            ) {
                 finalTop = bestCandidate
                 finalItems = rankedPool.filterNot { it.id == bestCandidate.id }
             }

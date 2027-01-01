@@ -22,6 +22,7 @@ import com.spectro.app.features.home.data.PageLibraryArtist
 import com.spectro.app.features.home.data.PagePlaylist
 import com.spectro.app.features.home.data.PagePodcast
 import com.spectro.app.features.home.data.PlaylistPagePrefix
+import com.spectro.app.features.home.data.VideoTypes
 
 // Kind of a video that is an episode of a podcast, the others are songs and videos
 private const val VideoTypeEpisode = "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
@@ -229,7 +230,8 @@ object SearchParser {
                 thumbnailUrl = cover,
                 artists = artistsOf(groups),
                 durationSeconds = lastGroupText?.let(HomeParser::parseTime),
-                isExplicit = isExplicit
+                isExplicit = isExplicit,
+                isVideoType = videoType in VideoTypes
             )
 
             else -> null
